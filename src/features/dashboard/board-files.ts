@@ -1,0 +1,103 @@
+/**
+ * Import/export from the dashboard. Anything that needs Excalidraw (parsing
+ * images with embedded scenes, rendering PNG/SVG, thumbnails) loads the
+ * adapter on demand, so the dashboard bundle stays Excalidraw-free.
+ */
+import { restoreBackup, type RestoreResult } from "@/lib/backup/backup";
+import { serializeExcalidrawFile } from "@/lib/backup/excalidraw-file";
+import { downloadBlob, safeFileName } from "@/lib/blob";
+import { createBoardFromScene, getSceneRecord } from "@/lib/db/boards";
+import { getFileRecords } from "@/lib/db/files";
+import { loadLibraryItems, saveLibraryItems } from "@/lib/db/meta";
+import type { Board, FolderId } from "@/lib/db/types";
+import { binaryFilesMap, toBinaryFiles, toFileRecords } from "@/lib/excalidraw/scene-utils";
+import { collectFileIds } from "@/lib/search";
+
+const loadAdapter = () => import("@/lib/excalidraw/adapter");
+
+/** Warm the editor chunk (hover/focus on a card) so opening a board feels instant. */
+export function preloadEditor() {
+  void import("@/features/editor/EditorPage");
+}
+
+async function boardContent(board: Board) {
+  const scene = await getSceneRecord(board.id);
+  if (!scene) throw new Error("El tablero no tiene contenido.");
+  const files = await toBinaryFiles(await getFileRecords(scene.fileIds));
+  return { scene, files };
+}
+
+export async function exportBoardFile(board: Board): Promise<void> {
+  const { scene, files } = await boardContent(board);
+  const json = serializeExcalidrawFile({ elements: scene.elements, appState: scene.appState, files });
+  downloadBlob(new Blob([json], { type: "application/vnd.excalidraw+json" }), `${safeFileName(board.title)}.excalidraw`);
+}
+
+export async function exportBoardImage(board: Board, format: "png" | "svg"): Promise<void> {
+  const [{ scene, files }, adapter] = await Promise.all([boardContent(board), loadAdapter()]);
+  if (scene.elements.length === 0) throw new Error("El tablero está vacío.");
+  const blob = await adapter.exportImage(format, scene.elements, scene.appState, binaryFilesMap(files));
+  downloadBlob(blob, `${safeFileName(board.title)}.${format}`);
+}
+
+const IMPORT_EXTENSIONS = /\.(excalidraw\.png|excalidraw\.svg|excalidraw|excalidrawlib|json|png|svg|zip)$/i;
+
+export const IMPORT_ACCEPT =
+  ".excalidraw,.excalidrawlib,.json,.png,.svg,.zip,application/json,image/png,image/svg+xml,application/zip";
+
+function titleFromFileName(name: string): string {
+  return name.replace(IMPORT_EXTENSIONS, "").replace(/[-_]+/g, " ").trim();
+}
+
+export interface ImportSummary {
+  boards: Board[];
+  libraryItems: number;
+  backups: RestoreResult[];
+  failed: { name: string; reason: string }[];
+}
+
+/** Each scene file becomes a new board; .zip restores a backup; .excalidrawlib joins the library. */
+export async function importFiles(files: readonly File[], folderId: FolderId | null): Promise<ImportSummary> {
+  const summary: ImportSummary = { boards: [], libraryItems: 0, backups: [], failed: [] };
+
+  for (const file of files) {
+    try {
+      if (/\.zip$/i.test(file.name) || file.type === "application/zip") {
+        summary.backups.push(await restoreBackup(file));
+        continue;
+      }
+      const adapter = await loadAdapter();
+      const parsed = await adapter.parseImport(file);
+      if (parsed.kind === "library") {
+        const current = await loadLibraryItems();
+        const merged = adapter.mergeLibraryItems(current, parsed.libraryItems);
+        summary.libraryItems += merged.length - current.length;
+        await saveLibraryItems(merged);
+        continue;
+      }
+      const filesMap = binaryFilesMap(parsed.files);
+      const records = await toFileRecords(filesMap, collectFileIds(parsed.elements));
+      const thumbnail =
+        parsed.elements.length > 0
+          ? await adapter.renderThumbnail(parsed.elements, parsed.appState, filesMap).catch(() => null)
+          : null;
+      summary.boards.push(
+        await createBoardFromScene({
+          title: titleFromFileName(file.name),
+          folderId,
+          elements: parsed.elements,
+          appState: parsed.appState,
+          files: records,
+          sceneHash: parsed.hash,
+          thumbnail,
+        }),
+      );
+    } catch (error) {
+      summary.failed.push({
+        name: file.name,
+        reason: error instanceof Error ? error.message : "Formato no reconocido",
+      });
+    }
+  }
+  return summary;
+}

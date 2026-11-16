@@ -1,0 +1,262 @@
+import { ArrowLeft, PenLine, Pencil } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+
+import { Button } from "@/components/ui/button";
+import { RenameBoardDialog } from "@/features/boards/RenameBoardDialog";
+import { EditorTopBar } from "@/features/editor/EditorTopBar";
+import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
+import type { EditorData } from "@/features/editor/load-editor-data";
+import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
+import { loadLibraryItems, saveLibraryItems, updateDeviceSettings } from "@/lib/db/meta";
+import type { Board, DeviceSettings } from "@/lib/db/types";
+import {
+  Excalidraw,
+  MainMenu,
+  nonDeletedElements,
+  renderThumbnail,
+  sceneHash,
+  useHandleLibrary,
+  WelcomeScreen,
+} from "@/lib/excalidraw/adapter";
+import { createEditorCommands } from "@/lib/excalidraw/commands";
+import { SaveController, type SaveStatus } from "@/lib/excalidraw/save-controller";
+import type {
+  AppState,
+  BinaryFiles,
+  ExcalidrawImperativeAPI,
+  ExcalidrawProps,
+  LibraryItems,
+  OrderedExcalidrawElement,
+} from "@/lib/excalidraw/types";
+import { useTheme } from "@/lib/theme";
+
+const LIBRARY_ADAPTER = {
+  load: async () => ({ libraryItems: await loadLibraryItems() }),
+  save: async ({ libraryItems }: { libraryItems: LibraryItems }) => {
+    await saveLibraryItems(libraryItems);
+  },
+};
+
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+  canvasActions: {
+    // Import lives in the dashboard; every board autosaves (no "save to file").
+    loadScene: false,
+    saveToActiveFile: false,
+    export: { saveFileToDisk: true },
+    toggleTheme: true,
+  },
+};
+
+function showFreedrawNotice(api: ExcalidrawImperativeAPI | null, count: number) {
+  api?.setToast({
+    message: `Este tablero tiene ${count} trazos a mano. Excalidraw se vuelve lento a partir de unos 1000: considera dividirlo en varios tableros.`,
+    closable: true,
+    duration: 10_000,
+  });
+}
+
+interface BoardEditorProps {
+  board: Board;
+  data: EditorData;
+  readOnly: boolean;
+  onTakeOver: () => void;
+  setBeforeRelease: (fn: () => Promise<void>) => void;
+}
+
+export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeRelease }: BoardEditorProps) {
+  const navigate = useNavigate();
+  const themeMode = useTheme((state) => state.mode);
+  const theme = useTheme((state) => state.resolved);
+  const setThemeMode = useTheme((state) => state.setMode);
+
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  // For async callbacks (the save controller): always the latest API.
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const [status, setStatus] = useState<SaveStatus>("saved");
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [penMode, setPenMode] = useState(data.device.penMode);
+  const controllerRef = useRef<SaveController | null>(null);
+  const deviceRef = useRef<DeviceSettings>(data.device);
+
+  useCanvasViewport();
+  useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY_ADAPTER });
+  const commands = useMemo(() => (api ? createEditorCommands(api) : null), [api]);
+
+  // Autosave lifecycle: one controller per mount, flushed when the tab hides,
+  // the page unloads, the route changes or another tab takes the board over.
+  useEffect(() => {
+    if (readOnly) return;
+    const controller = new SaveController({
+      boardId: board.id,
+      hash: sceneHash,
+      nonDeleted: nonDeletedElements,
+      renderThumbnail,
+      initial: data.baseline,
+      onStatus: setStatus,
+      onFreedrawWarning: (count) => showFreedrawNotice(apiRef.current, count),
+    });
+    controllerRef.current = controller;
+    setBeforeRelease(() => controller.dispose());
+
+    const flushFinal = () => void controller.flush({ final: true });
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushFinal();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flushFinal);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flushFinal);
+      if (controllerRef.current === controller) controllerRef.current = null;
+      setBeforeRelease(async () => {});
+      void controller.dispose();
+    };
+  }, [board.id, data, readOnly, setBeforeRelease]);
+
+  // Boards that are already heavy warn once when opened.
+  useEffect(() => {
+    if (api && !readOnly && data.baseline.freedrawCount >= FREEDRAW_WARN_THRESHOLD) {
+      showFreedrawNotice(api, data.baseline.freedrawCount);
+    }
+  }, [api, data, readOnly]);
+
+  // Cmd/Ctrl+S: the board autosaves; save now instead of Excalidraw's export.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      event.stopPropagation();
+      void controllerRef.current?.flush().then(() => api?.setToast({ message: "Guardado", duration: 1500 }));
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [api]);
+
+  useEffect(() => {
+    document.title = `${board.title} · ${APP_NAME}`;
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [board.title]);
+
+  const handleChange = useCallback(
+    (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
+      controllerRef.current?.handleChange(elements, appState, files);
+
+      // Theme toggled inside Excalidraw (Alt+Shift+D): becomes the app theme.
+      const themeState = useTheme.getState();
+      if (appState.theme !== themeState.resolved) themeState.setMode(appState.theme);
+
+      // Pen mode is a device preference (Excalidraw doesn't persist it).
+      const device = deviceRef.current;
+      if (appState.penMode !== device.penMode || appState.penDetected !== device.penDetected) {
+        deviceRef.current = { penMode: appState.penMode, penDetected: appState.penDetected };
+        setPenMode(appState.penMode);
+        void updateDeviceSettings(deviceRef.current);
+      }
+    },
+    [],
+  );
+
+  const goHome = useCallback(() => navigate("/"), [navigate]);
+
+  const renderTopRightUI = useCallback(
+    (isMobile: boolean) => (
+      <EditorTopBar
+        title={board.title}
+        status={readOnly ? "readonly" : status}
+        compact={isMobile}
+        onRename={readOnly ? undefined : () => setRenameOpen(true)}
+      />
+    ),
+    [board.title, readOnly, status],
+  );
+
+  return (
+    <div className="relative h-full w-full" data-testid="board-editor">
+      <Excalidraw
+        excalidrawAPI={(instance) => {
+          apiRef.current = instance;
+          setApi(instance);
+        }}
+        initialData={data.initialData}
+        onChange={handleChange}
+        name={board.title}
+        langCode="es-ES"
+        theme={theme}
+        viewModeEnabled={readOnly}
+        UIOptions={UI_OPTIONS}
+        renderTopRightUI={renderTopRightUI}
+        autoFocus
+        handleKeyboardGlobally
+        aiEnabled={false}
+      >
+        <MainMenu>
+          <MainMenu.Item icon={<ArrowLeft size={16} strokeWidth={1.75} />} onSelect={goHome}>
+            Tableros
+          </MainMenu.Item>
+          {readOnly ? null : (
+            <MainMenu.Item icon={<Pencil size={16} strokeWidth={1.75} />} onSelect={() => setRenameOpen(true)}>
+              Renombrar…
+            </MainMenu.Item>
+          )}
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.Export />
+          <MainMenu.DefaultItems.SaveAsImage />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.Help />
+          {readOnly ? null : <MainMenu.DefaultItems.ClearCanvas />}
+          <MainMenu.Separator />
+          {readOnly ? null : (
+            <MainMenu.Item
+              icon={<PenLine size={16} strokeWidth={1.75} />}
+              onSelect={() => commands?.togglePenMode()}
+            >
+              {penMode ? "Desactivar modo lápiz" : "Activar modo lápiz"}
+            </MainMenu.Item>
+          )}
+          <MainMenu.DefaultItems.ToggleTheme
+            allowSystemTheme
+            theme={themeMode === "auto" ? "system" : themeMode}
+            onSelect={(next) => setThemeMode(next === "system" ? "auto" : next)}
+          />
+          <MainMenu.DefaultItems.ChangeCanvasBackground />
+        </MainMenu>
+        <WelcomeScreen>
+          <WelcomeScreen.Hints.MenuHint />
+          <WelcomeScreen.Hints.ToolbarHint />
+          <WelcomeScreen.Hints.HelpHint />
+          <WelcomeScreen.Center>
+            <WelcomeScreen.Center.Logo>
+              <span className="font-display text-heading text-accent-bright">{APP_NAME}</span>
+            </WelcomeScreen.Center.Logo>
+            <WelcomeScreen.Center.Heading>Elige una herramienta y empieza a dibujar.</WelcomeScreen.Center.Heading>
+            <WelcomeScreen.Center.Menu>
+              <WelcomeScreen.Center.MenuItemHelp />
+            </WelcomeScreen.Center.Menu>
+          </WelcomeScreen.Center>
+        </WelcomeScreen>
+      </Excalidraw>
+
+      {readOnly ? (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-(--z-sticky) flex justify-center px-4">
+          <div
+            role="status"
+            className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-border-strong bg-bg-elevated px-4 py-2 shadow-md"
+          >
+            <span className="text-body-sm text-fg-default">
+              Este tablero está abierto en otra pestaña. Aquí solo puedes verlo.
+            </span>
+            <Button size="sm" onClick={onTakeOver}>
+              Editar aquí
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <RenameBoardDialog boardId={board.id} title={board.title} open={renameOpen} onOpenChange={setRenameOpen} />
+    </div>
+  );
+}
