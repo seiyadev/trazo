@@ -6,7 +6,7 @@ export interface StoredScene {
   fileIds: string[];
 }
 
-/** Reads a scene straight from IndexedDB (what survives a reload). */
+/** Lee una escena directamente de IndexedDB (lo que sobrevive a una recarga). */
 export async function readScene(page: Page, boardId: string): Promise<StoredScene | null> {
   return page.evaluate(async (id) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -34,7 +34,7 @@ export function boardIdFromUrl(page: Page): string {
   return match[1];
 }
 
-/** Waits until Excalidraw is interactive and the board says "Guardado". */
+/** Espera a que Excalidraw sea interactivo y el tablero indique "Guardado". */
 export async function waitForEditor(page: Page) {
   await expect(page.getByTestId("board-editor")).toBeVisible();
   await expect(page.locator(".excalidraw canvas").first()).toBeVisible();
@@ -49,7 +49,7 @@ export async function createBoardFromDashboard(page: Page): Promise<string> {
   return boardIdFromUrl(page);
 }
 
-/** Drags a rectangle with the keyboard shortcut "r". */
+/** Arrastra un rectángulo con el atajo de teclado "r". */
 export async function drawRectangle(page: Page, from = { x: 420, y: 320 }, size = 160) {
   await page.keyboard.press("r");
   await page.mouse.move(from.x, from.y);

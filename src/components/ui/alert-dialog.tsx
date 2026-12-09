@@ -102,7 +102,7 @@ function AlertDialogDescription({
   );
 }
 
-/** Confirm button. Use `variant="danger"` for destructive confirmations. */
+/** Botón de confirmación. Usar `variant="danger"` en confirmaciones destructivas. */
 function AlertDialogAction({
   className,
   variant = "primary",

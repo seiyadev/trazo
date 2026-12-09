@@ -14,7 +14,7 @@ function readStoredMode(): ThemeMode {
     const value = localStorage.getItem(THEME_STORAGE_KEY);
     if (value === "dark" || value === "light") return value;
   } catch {
-    // Storage blocked (private mode, sandbox): follow the system.
+    // Almacenamiento bloqueado (modo privado, sandbox): seguir el sistema.
   }
   return "auto";
 }
@@ -24,7 +24,7 @@ function resolve(mode: ThemeMode): ResolvedTheme {
   return lightQuery?.matches ? "light" : "dark";
 }
 
-/** Mirrors the inline script in index.html: no attribute = follow the system. */
+/** Replica el script inline de index.html: sin atributo = seguir el sistema. */
 function applyToDocument(mode: ThemeMode) {
   const root = document.documentElement;
   if (mode === "auto") delete root.dataset.theme;
@@ -49,7 +49,7 @@ export const useTheme = create<ThemeState>((set) => {
         if (next === "auto") localStorage.removeItem(THEME_STORAGE_KEY);
         else localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
-        // Not persisted; still applied for this session.
+        // No se persiste; se aplica igualmente durante esta sesión.
       }
       applyToDocument(next);
       set({ mode: next, resolved: resolve(next) });

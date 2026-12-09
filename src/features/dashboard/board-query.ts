@@ -14,7 +14,7 @@ export const SORT_LABELS: Record<SortKey, string> = {
   created: "Fecha de creación",
 };
 
-/** `folder=none` lists boards without a folder. */
+/** `folder=none` lista los tableros sin carpeta. */
 export const NO_FOLDER = "none";
 
 export interface BoardFilter {
@@ -51,7 +51,7 @@ function sortBoards(boards: Board[], sort: SortKey): Board[] {
   return sorted;
 }
 
-/** In-memory filtering (personal scale: hundreds of boards). */
+/** Filtrado en memoria (escala personal: cientos de tableros). */
 export function filterBoards(boards: readonly Board[], filter: BoardFilter): Board[] {
   let result = boards.filter((board) => (filter.view === "trash" ? board.deletedAt !== null : board.deletedAt === null));
 

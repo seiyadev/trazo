@@ -23,7 +23,7 @@ export async function updateTag(id: TagId, patch: { name?: string; color?: Label
   await db.tags.update(id, changes);
 }
 
-/** Removes the tag everywhere it is used. */
+/** Elimina la etiqueta en todos los lugares donde se usa. */
 export async function deleteTag(id: TagId): Promise<void> {
   await db.transaction("rw", db.tags, db.boards, async () => {
     await db.boards

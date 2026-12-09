@@ -34,7 +34,7 @@ interface SidebarProps {
   boards: readonly Board[];
   folders: readonly Folder[];
   tags: readonly Tag[];
-  /** Close the mobile sheet after navigating. */
+  /** Cierra el sheet móvil después de navegar. */
   onNavigate?: () => void;
 }
 
@@ -58,7 +58,7 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
   const live = boards.filter((board) => board.deletedAt === null);
   const trashed = boards.length - live.length;
 
-  /** Views/folders reset tag filters; the search query is kept. */
+  /** Las vistas y carpetas reinician los filtros de etiquetas; la búsqueda se conserva. */
   const href = (patch: { view?: DashboardView; folder?: string }) => {
     const next = new URLSearchParams();
     if (patch.view && patch.view !== "all") next.set("view", patch.view);

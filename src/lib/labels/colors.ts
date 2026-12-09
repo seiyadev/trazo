@@ -1,6 +1,6 @@
 import { LABEL_COLORS, type LabelColor } from "@/lib/constants";
 
-/** A palette key (themed) or a custom lowercase `#rrggbb` (same in both themes). */
+/** Una clave de paleta (con tema) o un `#rrggbb` personalizado en minúsculas (igual en ambos temas). */
 export type LabelColorValue = LabelColor | `#${string}`;
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -13,7 +13,7 @@ export function isHexColor(value: string): value is `#${string}` {
   return HEX.test(value);
 }
 
-/** `#RGB`, `#RRGGBB` (with or without `#`, any case) → `#rrggbb`; null if invalid. */
+/** `#RGB`, `#RRGGBB` (con o sin `#`, en mayúsculas o minúsculas) → `#rrggbb`; null si no es válido. */
 export function normalizeHex(input: string): `#${string}` | null {
   const raw = input.trim().replace(/^#/, "").toLowerCase();
   if (/^[0-9a-f]{3}$/.test(raw)) return `#${[...raw].map((c) => c + c).join("")}`;
@@ -33,8 +33,8 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 /**
- * Text color for a custom label fill: black or white, whichever contrasts more.
- * Pure black/white (not ink tokens) guarantee ≥ 4.58:1 for any fill (WCAG AA).
+ * Color de texto para un relleno de etiqueta personalizado: negro o blanco, el que más contraste.
+ * El negro/blanco puros (no los tokens ink) garantizan ≥ 4.58:1 para cualquier relleno (WCAG AA).
  */
 export function readableTextOn(hex: string): "#000000" | "#ffffff" {
   return contrastRatio(hex, "#000000") >= contrastRatio(hex, "#ffffff") ? "#000000" : "#ffffff";

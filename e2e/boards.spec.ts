@@ -196,12 +196,12 @@ test("editor menu: pen mode toggle and back to the boards", async ({ page }) => 
   await page.getByTestId("main-menu-trigger").click();
   await expect(page.getByText("Desactivar modo lápiz")).toBeVisible();
 
-  // In-app navigation (no page unload): the thumbnail is rendered on the way out.
+  // Navegación dentro de la app (sin descargar la página): la miniatura se renderiza al salir.
   await page.getByText("Tableros", { exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Todos los tableros" })).toBeVisible();
   await expect(card(page, "Sin título").locator("img")).toHaveAttribute("src", /^blob:/);
 
-  // Pen mode is a device preference: it survives opening another board.
+  // El modo lápiz es una preferencia del dispositivo: se conserva al abrir otro tablero.
   await card(page, "Sin título").locator("a").click();
   await page.getByTestId("main-menu-trigger").click();
   await expect(page.getByText("Desactivar modo lápiz")).toBeVisible();

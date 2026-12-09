@@ -1,13 +1,13 @@
-/** dataURL ("data:image/png;base64,…") → Blob. Works in browsers and Node (fetch supports data:). */
+/** dataURL ("data:image/png;base64,…") → Blob. Funciona en navegadores y Node (fetch admite data:). */
 export async function dataURLToBlob(dataURL: string): Promise<Blob> {
   const response = await fetch(dataURL);
   return response.blob();
 }
 
-/** Blob → dataURL, as Excalidraw's BinaryFileData expects. */
+/** Blob → dataURL, como espera BinaryFileData de Excalidraw. */
 export async function blobToDataURL(blob: Blob): Promise<string> {
   if (typeof FileReader === "undefined") {
-    // Node (tests): no FileReader.
+    // Node (pruebas): no hay FileReader.
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -23,7 +23,7 @@ export async function blobToDataURL(blob: Blob): Promise<string> {
   });
 }
 
-/** Triggers a browser download. Works in Safari/iPadOS (no File System Access API). */
+/** Dispara una descarga del navegador. Funciona en Safari/iPadOS (sin File System Access API). */
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -36,7 +36,7 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-/** File-system-safe, readable file name from a board title. */
+/** Nombre de archivo legible y seguro para el sistema de archivos, a partir del título de un tablero. */
 export function safeFileName(title: string, fallback = "tablero"): string {
   const cleaned = title
     .normalize("NFC")

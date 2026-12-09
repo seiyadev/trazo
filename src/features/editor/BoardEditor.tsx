@@ -40,7 +40,7 @@ const LIBRARY_ADAPTER = {
 
 const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
   canvasActions: {
-    // Import lives in the dashboard; every board autosaves (no "save to file").
+    // La importación vive en el dashboard; todo tablero se guarda automáticamente (sin "guardar en archivo").
     loadScene: false,
     saveToActiveFile: false,
     export: { saveFileToDisk: true },
@@ -71,7 +71,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const setThemeMode = useTheme((state) => state.setMode);
 
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
-  // For async callbacks (the save controller): always the latest API.
+  // Para callbacks asíncronos (el controlador de guardado): siempre la API más reciente.
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [renameOpen, setRenameOpen] = useState(false);
@@ -83,8 +83,8 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY_ADAPTER });
   const commands = useMemo(() => (api ? createEditorCommands(api) : null), [api]);
 
-  // Autosave lifecycle: one controller per mount, flushed when the tab hides,
-  // the page unloads, the route changes or another tab takes the board over.
+  // Ciclo de vida del autoguardado: un controlador por montaje, con flush cuando la pestaña se oculta,
+  // la página se descarga, cambia la ruta u otra pestaña toma el tablero.
   useEffect(() => {
     if (readOnly) return;
     const controller = new SaveController({
@@ -114,14 +114,14 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
     };
   }, [board.id, data, readOnly, setBeforeRelease]);
 
-  // Boards that are already heavy warn once when opened.
+  // Los tableros que ya son pesados avisan una sola vez al abrirse.
   useEffect(() => {
     if (api && !readOnly && data.baseline.freedrawCount >= FREEDRAW_WARN_THRESHOLD) {
       showFreedrawNotice(api, data.baseline.freedrawCount);
     }
   }, [api, data, readOnly]);
 
-  // Cmd/Ctrl+S: the board autosaves; save now instead of Excalidraw's export.
+  // Cmd/Ctrl+S: el tablero se guarda solo; guarda de inmediato en lugar de la exportación de Excalidraw.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
@@ -145,11 +145,11 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       controllerRef.current?.handleChange(elements, appState, files);
 
-      // Theme toggled inside Excalidraw (Alt+Shift+D): becomes the app theme.
+      // Tema cambiado dentro de Excalidraw (Alt+Shift+D): pasa a ser el tema de la app.
       const themeState = useTheme.getState();
       if (appState.theme !== themeState.resolved) themeState.setMode(appState.theme);
 
-      // Pen mode is a device preference (Excalidraw doesn't persist it).
+      // El modo lápiz es una preferencia del dispositivo (Excalidraw no la persiste).
       const device = deviceRef.current;
       if (appState.penMode !== device.penMode || appState.penDetected !== device.penDetected) {
         deviceRef.current = { penMode: appState.penMode, penDetected: appState.penDetected };

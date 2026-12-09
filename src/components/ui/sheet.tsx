@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { ModalLayer } from "@/components/ui/layer";
 
-// Radix has no Sheet: it is a Dialog with edge-anchored content.
+// Radix no tiene Sheet: es un Dialog con el contenido anclado a un borde.
 
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -43,15 +43,15 @@ const sheetContentVariants = cva(
   {
     variants: {
       side: {
-        /** Mobile bottom sheet. */
+        /** Sheet inferior para móvil. */
         bottom:
           "inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl border-t border-border-default pb-[env(safe-area-inset-bottom)] data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
-        /** Side panel (tablet / desktop). Slides in via @starting-style, fades out. */
+        /** Panel lateral (tablet / escritorio). Entra deslizándose con @starting-style y sale con fundido. */
         right:
           "inset-y-0 right-0 h-dvh w-full max-w-md border-l border-border-default pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[translate] duration-(--dur-slow) ease-out starting:translate-x-full data-[state=closed]:animate-fade-out",
-        /** Navigation drawer (boards panel below `lg`). Mirror of `right`. */
+        /** Drawer de navegación (panel de tableros bajo `lg`). Espejo de `right`. */
         left: "inset-y-0 left-0 h-dvh w-[min(20rem,85vw)] border-r border-border-default pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] transition-[translate] duration-(--dur-slow) ease-out starting:-translate-x-full data-[state=closed]:animate-fade-out",
-        /** Full-screen sheet (card detail below `md`). */
+        /** Sheet a pantalla completa (detalle de tarjeta bajo `md`). */
         full: "inset-0 h-dvh pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
       },
     },
@@ -61,9 +61,9 @@ const sheetContentVariants = cva(
 
 type SheetContentProps = React.ComponentProps<typeof SheetPrimitive.Content> &
   VariantProps<typeof sheetContentVariants> & {
-    /** Render the top-right X close button (stays visible while the body scrolls). */
+    /** Muestra el botón X de cierre arriba a la derecha (sigue visible mientras el cuerpo se desplaza). */
     showClose?: boolean;
-    /** Classes for the positioned frame (keeps safe-area padding); `className` styles the scrolling body. */
+    /** Clases del marco posicionado (conserva el padding de safe-area); `className` da estilo al cuerpo con scroll. */
     contentClassName?: string;
   };
 

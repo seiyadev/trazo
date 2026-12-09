@@ -61,7 +61,7 @@ export interface SceneContent {
   sceneHash: number;
 }
 
-/** New board from imported content (file import, duplicate of external data). */
+/** Tablero nuevo a partir de contenido importado (importación de archivo, duplicado de datos externos). */
 export async function createBoardFromScene(
   input: CreateBoardInput & SceneContent & { thumbnail?: Blob | null },
 ): Promise<Board> {
@@ -90,7 +90,7 @@ export async function createBoardFromScene(
   await db.transaction("rw", [db.boards, db.scenes, db.files, db.thumbnails], async () => {
     await db.boards.add(board);
     await db.scenes.add({ boardId: board.id, elements, appState: input.appState, viewport: null, fileIds });
-    // Content-addressed: an existing file with the same id is the same bytes.
+    // Direccionado por contenido: un archivo existente con el mismo id tiene los mismos bytes.
     const stored = await db.files.where("id").anyOf(fileIds).primaryKeys();
     await db.files.bulkPut(files.filter((file) => !stored.includes(file.id)));
     if (thumbnail) {
@@ -169,7 +169,7 @@ export async function duplicateBoard(id: BoardId): Promise<Board | null> {
       searchText: buildSearchText(title, scene.elements),
     };
     await db.boards.add(copy);
-    // Files are shared by id: no copy needed.
+    // Los archivos se comparten por id: no hace falta copiarlos.
     await db.scenes.add({ ...scene, boardId: copy.id });
     if (thumbnail) await db.thumbnails.put({ ...thumbnail, boardId: copy.id } satisfies ThumbnailRecord);
     return copy;
@@ -184,7 +184,7 @@ export async function restoreBoard(id: BoardId): Promise<void> {
   await db.boards.update(id, { deletedAt: null });
 }
 
-/** Permanent delete: board, scene and thumbnail, then images no board uses. */
+/** Eliminación permanente: tablero, escena y miniatura, y luego las imágenes que ningún tablero usa. */
 export async function purgeBoards(ids: readonly BoardId[]): Promise<void> {
   if (ids.length === 0) return;
   await db.transaction("rw", db.boards, db.scenes, db.thumbnails, async () => {
@@ -201,7 +201,7 @@ export async function emptyTrash(): Promise<number> {
   return trashed.length;
 }
 
-/** Boards in the trash for longer than TRASH_RETENTION_DAYS. Runs on app start. */
+/** Tableros en la papelera por más de TRASH_RETENTION_DAYS. Se ejecuta al iniciar la app. */
 export async function purgeExpiredTrash(now = Date.now()): Promise<number> {
   const cutoff = now - days(TRASH_RETENTION_DAYS);
   const expired = await db.boards.where("deletedAt").below(cutoff).primaryKeys();

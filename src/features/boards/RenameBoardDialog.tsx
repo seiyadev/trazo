@@ -23,7 +23,7 @@ export function RenameBoardDialog({ boardId, title, open, onOpenChange }: Rename
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
-        {/* Remount per open so the field starts from the current title. */}
+        {/* Se remonta en cada apertura para que el campo parta del título actual. */}
         {open ? <RenameForm boardId={boardId} title={title} onDone={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>

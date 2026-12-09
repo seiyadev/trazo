@@ -1,7 +1,7 @@
-/** Browser storage durability (data only lives here: no server). */
+/** Durabilidad del almacenamiento del navegador (los datos solo viven aquí: no hay servidor). */
 
 export interface StorageInfo {
-  /** null when the browser doesn't support the API. */
+  /** null cuando el navegador no soporta la API. */
   persisted: boolean | null;
   usage: number | null;
   quota: number | null;
@@ -17,9 +17,9 @@ export async function getStorageInfo(): Promise<StorageInfo> {
 }
 
 /**
- * Asks the browser not to evict this origin's data under storage pressure.
- * Chrome grants it to installed/engaged sites; Safari mostly to Home Screen
- * web apps. Never prompts in Safari/Chrome; may prompt in Firefox.
+ * Pide al navegador que no desaloje los datos de este origen bajo presión de almacenamiento.
+ * Chrome lo concede a sitios instalados/con uso frecuente; Safari sobre todo a web apps
+ * de la pantalla de inicio. Nunca muestra aviso en Safari/Chrome; puede mostrarlo en Firefox.
  */
 export async function requestPersistentStorage(): Promise<boolean> {
   const storage = typeof navigator === "undefined" ? undefined : navigator.storage;

@@ -1,12 +1,12 @@
 /**
- * Pure helpers around Excalidraw data. Types only — no runtime import of the
- * package, so they run in tests and in the dashboard bundle.
+ * Helpers puros sobre los datos de Excalidraw. Solo tipos: sin import en runtime
+ * del paquete, para que corran en las pruebas y en el bundle del dashboard.
  */
 import { blobToDataURL, dataURLToBlob } from "@/lib/blob";
 import type { FileRecord, PersistedAppState, Viewport } from "@/lib/db/types";
 import type { AppState, BinaryFileData, BinaryFiles, FileId } from "@/lib/excalidraw/types";
 
-/** The appState keys that belong to a board (everything else is UI/session state). */
+/** Las claves de appState que pertenecen a un tablero (todo lo demás es estado de UI/sesión). */
 export function pickPersistedAppState(appState: Partial<AppState>): PersistedAppState {
   const picked: PersistedAppState = {};
   if (appState.viewBackgroundColor !== undefined) picked.viewBackgroundColor = appState.viewBackgroundColor;
@@ -34,7 +34,7 @@ export function sameViewport(a: Viewport | null, b: Viewport | null): boolean {
   return a.scrollX === b.scrollX && a.scrollY === b.scrollY && a.zoom === b.zoom;
 }
 
-/** Stored bytes → Excalidraw BinaryFileData (dataURL). */
+/** Bytes almacenados → BinaryFileData de Excalidraw (dataURL). */
 export async function toBinaryFiles(records: readonly FileRecord[]): Promise<BinaryFileData[]> {
   return Promise.all(
     records.map(async (record) => ({
@@ -47,13 +47,13 @@ export async function toBinaryFiles(records: readonly FileRecord[]): Promise<Bin
   );
 }
 
-/** Excalidraw BinaryFiles (dataURL) → bytes to store, for the given ids. */
+/** BinaryFiles de Excalidraw (dataURL) → bytes a almacenar, para los ids dados. */
 export async function toFileRecords(files: BinaryFiles, ids: readonly string[]): Promise<FileRecord[]> {
   const now = Date.now();
   const records: FileRecord[] = [];
   for (const id of ids) {
     const file = files[id];
-    if (!file) continue; // Image still loading or failed: retried on the next save.
+    if (!file) continue; // Imagen aún cargando o fallida: se reintenta en el siguiente guardado.
     records.push({
       id,
       mimeType: file.mimeType,

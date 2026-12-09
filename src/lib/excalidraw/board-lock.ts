@@ -1,8 +1,8 @@
 /**
- * One editing tab per board. A Web Lock (`trazo:board:<id>`) marks the owner;
- * other tabs open the board read-only. "Editar aquí" asks the owner over a
- * BroadcastChannel to save and release, then waits for the lock.
- * Locks are released automatically when a tab closes or crashes.
+ * Una pestaña de edición por tablero. Un Web Lock (`trazo:board:<id>`) marca al propietario;
+ * las demás pestañas abren el tablero en solo lectura. "Editar aquí" le pide al propietario,
+ * por un BroadcastChannel, que guarde y libere, y luego espera el lock.
+ * Los locks se liberan automáticamente cuando una pestaña se cierra o falla.
  */
 
 const CHANNEL_NAME = "trazo:boards";
@@ -10,9 +10,9 @@ const CHANNEL_NAME = "trazo:boards";
 type LockMessage = { type: "release-request"; boardId: string; from: string };
 
 export interface BoardLockHandlers {
-  /** Flush pending saves before handing the board to another tab. */
+  /** Hacer flush de los guardados pendientes antes de ceder el tablero a otra pestaña. */
   beforeRelease: () => Promise<void>;
-  /** Another tab took over: switch to read-only. */
+  /** Otra pestaña tomó el control: pasar a solo lectura. */
   onLost: () => void;
 }
 
@@ -38,11 +38,11 @@ export class BoardLock {
   }
 
   /**
-   * Tries to become the owner without waiting. Retries briefly: a lock released
-   * by a previous mount (route change, React StrictMode) frees asynchronously.
+   * Intenta convertirse en propietario sin esperar. Reintenta brevemente: un lock liberado
+   * por un montaje previo (cambio de ruta, React StrictMode) se libera de forma asíncrona.
    */
   async tryAcquire(attempts = 4, delayMs = 120): Promise<boolean> {
-    if (!supportsLocks()) return true; // No Web Locks: no protection, still editable.
+    if (!supportsLocks()) return true; // Sin Web Locks: sin protección, pero sigue siendo editable.
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       if (this.disposed) return false;
       if (await this.request(true)) return true;
@@ -51,7 +51,7 @@ export class BoardLock {
     return false;
   }
 
-  /** Ask the current owner to save and release, then wait for the lock. */
+  /** Pedir al propietario actual que guarde y libere, y luego esperar el lock. */
   async takeOver(): Promise<void> {
     if (!supportsLocks()) return;
     const message: LockMessage = { type: "release-request", boardId: this.boardId, from: this.tabId };
@@ -80,7 +80,7 @@ export class BoardLock {
             return;
           }
           resolve(true);
-          // Hold the lock until release() resolves this promise.
+          // Mantener el lock hasta que release() resuelva esta promesa.
           return new Promise<void>((done) => {
             this.releaseHeld = done;
           });

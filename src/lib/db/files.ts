@@ -7,7 +7,7 @@ export async function getFileRecords(ids: readonly string[]): Promise<FileRecord
   return records.filter((record): record is FileRecord => record !== undefined);
 }
 
-/** Which of these FileIds are already stored. */
+/** Cuáles de estos FileIds ya están almacenados. */
 export async function findStoredFileIds(ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const keys = await db.files.where("id").anyOf([...ids]).primaryKeys();
@@ -15,10 +15,10 @@ export async function findStoredFileIds(ids: readonly string[]): Promise<Set<str
 }
 
 /**
- * Deletes image files that no scene references anymore. Files are content
- * addressed and shared across boards, so this is the only place they leave.
- * Safe while an editor is open: every save re-checks that its referenced
- * files exist and writes back any that are missing.
+ * Elimina los archivos de imagen que ya no referencia ninguna escena. Los archivos
+ * se direccionan por contenido y se comparten entre tableros, así que este es el
+ * único lugar donde se eliminan. Es seguro con un editor abierto: cada guardado
+ * vuelve a comprobar que sus archivos referenciados existan y reescribe los que falten.
  */
 export async function collectGarbageFiles(): Promise<number> {
   return db.transaction("rw", db.files, db.scenes, async () => {

@@ -8,7 +8,7 @@ export async function resetDb() {
 
 let seq = 0;
 
-/** Minimal element objects: only the fields the app reads. */
+/** Objetos de elemento mínimos: solo los campos que lee la app. */
 export function el(partial: Record<string, unknown> & { type: string }): ExcalidrawElement {
   seq += 1;
   return {
@@ -37,7 +37,7 @@ export function fileRecord(id: string, content = id): FileRecord {
   };
 }
 
-/** Deterministic stand-in for Excalidraw's hashElementsVersion. */
+/** Sustituto determinista de hashElementsVersion de Excalidraw. */
 export function fakeHash(elements: readonly ExcalidrawElement[]): number {
   let hash = 5381;
   for (const element of elements) hash = (hash * 33) ^ (element.versionNonce + element.version);

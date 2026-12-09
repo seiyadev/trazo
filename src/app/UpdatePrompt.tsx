@@ -7,8 +7,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 
 /**
- * Registers the service worker. A new version never reloads on its own (it
- * could interrupt a stroke): a toast offers "Recargar"; boards are autosaved.
+ * Registra el service worker. Una versión nueva nunca recarga por sí sola (podría
+ * interrumpir un trazo): un toast ofrece "Recargar"; los tableros se autoguardan.
  */
 export function UpdatePrompt() {
   const {

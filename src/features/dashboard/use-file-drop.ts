@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** Window-wide file drag & drop. Returns whether files are being dragged over. */
+/** Arrastrar y soltar archivos en toda la ventana. Devuelve si hay archivos arrastrándose encima. */
 export function useFileDrop(onDrop: (files: File[]) => void, enabled = true): boolean {
   const [dragging, setDragging] = useState(false);
 

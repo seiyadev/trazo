@@ -20,7 +20,7 @@ export async function renameFolder(id: FolderId, name: string): Promise<void> {
   if (clean) await db.folders.update(id, { name: clean });
 }
 
-/** Deleting a folder keeps its boards: they move to "Sin carpeta". */
+/** Eliminar una carpeta conserva sus tableros: pasan a "Sin carpeta". */
 export async function deleteFolder(id: FolderId): Promise<void> {
   await db.transaction("rw", db.folders, db.boards, async () => {
     await db.boards.where("folderId").equals(id).modify({ folderId: null });
@@ -28,7 +28,7 @@ export async function deleteFolder(id: FolderId): Promise<void> {
   });
 }
 
-/** Moves a folder one step up (-1) or down (+1) in the sidebar. */
+/** Mueve una carpeta un paso hacia arriba (-1) o hacia abajo (+1) en la barra lateral. */
 export async function moveFolder(id: FolderId, direction: -1 | 1): Promise<void> {
   await db.transaction("rw", db.folders, async () => {
     const folders = await db.folders.orderBy("order").toArray();

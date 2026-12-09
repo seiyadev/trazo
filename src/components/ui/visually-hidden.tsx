@@ -1,6 +1,6 @@
 import { VisuallyHidden as VisuallyHiddenPrimitive } from "radix-ui";
 
-/** Pure utility, re-exported unchanged. Hides content visually, keeps it for screen readers. */
+/** Utilidad pura, reexportada sin cambios. Oculta el contenido visualmente y lo mantiene para lectores de pantalla. */
 const VisuallyHidden = VisuallyHiddenPrimitive.Root;
 
 export { VisuallyHidden };

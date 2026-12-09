@@ -1,11 +1,11 @@
 import * as React from "react";
 
 /**
- * Floating content (menus, popovers, tooltips, selects, hover cards) is
- * portaled to <body> with `z-(--z-dropdown)`, which sits *below* dialogs and
- * sheets (`z-(--z-modal)`). Modal content wraps its children in `ModalLayer`
- * so floating content opened from inside a dialog stacks above it: same
- * z-index as the modal, later in the DOM, so it paints on top.
+ * El contenido flotante (menús, popovers, tooltips, selects, hover cards) se
+ * monta con portal en <body> con `z-(--z-dropdown)`, que queda *debajo* de los
+ * diálogos y sheets (`z-(--z-modal)`). El contenido modal envuelve a sus hijos
+ * en `ModalLayer` para que lo flotante abierto desde un diálogo quede encima:
+ * mismo z-index que el modal, pero después en el DOM, por lo que se pinta arriba.
  */
 const ModalLayerContext = React.createContext(false);
 
@@ -13,7 +13,7 @@ function ModalLayer({ children }: { children: React.ReactNode }) {
   return <ModalLayerContext value>{children}</ModalLayerContext>;
 }
 
-/** z-index utility for portaled floating content, aware of an enclosing modal. */
+/** Utilidad de z-index para contenido flotante con portal, consciente de un modal que lo contenga. */
 function useFloatingLayer() {
   return React.use(ModalLayerContext) ? "z-(--z-modal)" : "z-(--z-dropdown)";
 }

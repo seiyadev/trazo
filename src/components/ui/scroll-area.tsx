@@ -3,8 +3,8 @@ import { ScrollArea as ScrollAreaPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/cn";
 
-// DESIGN.md: never use ScrollArea on the board or list scrollers (it breaks
-// scroll-snap and drag auto-scroll).
+// DESIGN.md: nunca usar ScrollArea en los scrollers de tableros o listas (rompe
+// el scroll-snap y el auto-scroll al arrastrar).
 
 function ScrollArea({
   className,

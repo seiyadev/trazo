@@ -8,7 +8,7 @@ export interface LoadedScene {
   files: FileRecord[];
 }
 
-/** Scene + every referenced image, read in one transaction. */
+/** Escena + todas las imágenes referenciadas, leídas en una sola transacción. */
 export async function loadBoardScene(boardId: BoardId): Promise<LoadedScene | null> {
   return db.transaction("rw", db.scenes, db.files, async () => {
     const scene = await db.scenes.get(boardId);
@@ -24,14 +24,14 @@ export async function loadBoardScene(boardId: BoardId): Promise<LoadedScene | nu
 
 export interface SaveSceneInput {
   boardId: BoardId;
-  /** Non-deleted elements. */
+  /** Elementos no eliminados. */
   elements: readonly ExcalidrawElement[];
   appState: PersistedAppState;
   sceneHash: number;
   viewport?: Viewport | null;
   /**
-   * Returns the image data for FileIds missing from the database. Called inside
-   * the save so files that vanished (GC from another tab) are written back.
+   * Devuelve los datos de imagen de los FileIds que faltan en la base de datos. Se llama
+   * dentro del guardado para reescribir los archivos que desaparecieron (GC desde otra pestaña).
    */
   resolveFiles: (missingIds: string[]) => Promise<FileRecord[]>;
 }
@@ -45,8 +45,8 @@ export async function saveBoardScene(input: SaveSceneInput): Promise<SaveSceneRe
   const fileIds = collectFileIds(input.elements);
   const freedrawCount = countFreedraw(input.elements);
 
-  // Resolve missing files before the transaction: dataURL → Blob conversion is
-  // async work that must not run inside an IndexedDB transaction.
+  // Resolver los archivos faltantes antes de la transacción: la conversión dataURL → Blob es
+  // trabajo asíncrono que no debe correr dentro de una transacción de IndexedDB.
   const stored = fileIds.length ? await db.files.where("id").anyOf(fileIds).primaryKeys() : [];
   const missing = fileIds.filter((id) => !stored.includes(id));
   const newFiles = missing.length ? await input.resolveFiles(missing) : [];

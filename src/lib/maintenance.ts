@@ -3,7 +3,7 @@ import { collectGarbageFiles } from "@/lib/db/files";
 
 let started = false;
 
-/** Once per app start: purge expired trash, drop unreferenced images. */
+/** Una vez por inicio de la app: purga la papelera vencida y elimina imágenes sin referencias. */
 export async function runStartupMaintenance(): Promise<void> {
   if (started) return;
   started = true;

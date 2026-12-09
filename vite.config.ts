@@ -9,10 +9,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string
 }
 
-/** Excalidraw locale chunks look like `assets/es-ES-U4NZUMDT-Cpx036xJ.js`. */
+/** Los chunks de locale de Excalidraw se ven como `assets/es-ES-U4NZUMDT-Cpx036xJ.js`. */
 const LOCALE_CHUNK = /^assets\/([a-z]{2,3}(?:-[A-Z]{2})?)-[A-Z0-9]{8}-[\w-]{8}\.js$/
 const PRECACHED_LOCALES = new Set(['es-ES', 'en'])
-/** Bigger files are cached on first use (runtime caching) instead of up front. */
+/** Los archivos más grandes se cachean en el primer uso (runtime caching) en vez de por adelantado. */
 const PRECACHE_MAX_BYTES = 1.5 * 1024 * 1024
 
 // https://vite.dev/config/
@@ -22,7 +22,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // The user decides when to reload (never in the middle of a stroke).
+      // El usuario decide cuándo recargar (nunca en medio de un trazo).
       registerType: 'prompt',
       injectRegister: false,
       manifest: {
@@ -45,15 +45,15 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell, editor chunks, brand fonts and Excalidraw's Latin fonts work offline from the first visit.
+        // El app shell, los chunks del editor, las fuentes de marca y las fuentes latinas de Excalidraw funcionan offline desde la primera visita.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
-        // CJK fonts (16 MB) are cached on first use instead.
+        // Las fuentes CJK (16 MB) se cachean en el primer uso.
         globIgnores: ['fonts/Xiaolai/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         manifestTransforms: [
           async (entries) => ({
             manifest: entries.filter((entry) => {
-              // The 1.8 MB font-subsetting chunk is only used by SVG exports with embedded fonts.
+              // El chunk de font-subsetting de 1.8 MB solo lo usan las exportaciones SVG con fuentes incrustadas.
               if (entry.size > PRECACHE_MAX_BYTES) return false
               const locale = entry.url.match(LOCALE_CHUNK)?.[1]
               return !locale || PRECACHED_LOCALES.has(locale)
@@ -65,7 +65,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
-            // Anything left out of the precache is cached the first time it's used.
+            // Lo que queda fuera del precache se cachea la primera vez que se usa.
             urlPattern: ({ url }) => url.pathname.startsWith('/assets/') || url.pathname.startsWith('/fonts/'),
             handler: 'CacheFirst',
             options: {

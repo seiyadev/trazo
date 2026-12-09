@@ -15,7 +15,7 @@ export type SaveStatus = "saved" | "pending" | "saving" | "error";
 
 export interface SaveControllerDeps {
   boardId: BoardId;
-  /** Adapter functions (injected so the controller is testable without Excalidraw). */
+  /** Funciones del adapter (inyectadas para poder probar el controlador sin Excalidraw). */
   hash: (elements: readonly ExcalidrawElement[]) => number;
   nonDeleted: (elements: readonly ExcalidrawElement[]) => readonly ExcalidrawElement[];
   renderThumbnail: (
@@ -23,7 +23,7 @@ export interface SaveControllerDeps {
     appState: PersistedAppState,
     files: BinaryFiles,
   ) => Promise<Blob>;
-  /** What was loaded, so the first onChange (same content) doesn't save. */
+  /** Lo que se cargó, para que el primer onChange (mismo contenido) no guarde. */
   initial: {
     sceneHash: number;
     appState: PersistedAppState;
@@ -32,7 +32,7 @@ export interface SaveControllerDeps {
     thumbnailHash: number | null;
   };
   onStatus?: (status: SaveStatus) => void;
-  /** Called when the freehand stroke count crosses FREEDRAW_WARN_THRESHOLD upwards. */
+  /** Se invoca cuando la cantidad de trazos a mano alzada supera FREEDRAW_WARN_THRESHOLD hacia arriba. */
   onFreedrawWarning?: (count: number) => void;
   debounceMs?: number;
   thumbnailDelayMs?: number;
@@ -51,9 +51,9 @@ interface Snapshot {
 }
 
 /**
- * Debounced autosave for one mounted board (pattern of excalidraw.com's
- * LocalData: 300 ms debounce, flush when the tab hides or the route changes).
- * Saves are serialized; the newest snapshot always wins.
+ * Autoguardado con debounce para un tablero montado (patrón del LocalData de
+ * excalidraw.com: debounce de 300 ms, flush cuando la pestaña se oculta o cambia la ruta).
+ * Los guardados se serializan; siempre prevalece el snapshot más reciente.
  */
 export class SaveController {
   private readonly deps: SaveControllerDeps;
@@ -64,7 +64,7 @@ export class SaveController {
   private thumbnailHash: number | null;
 
   private latest: Snapshot | null = null;
-  /** Last content known to be in the database (source for thumbnails). */
+  /** Último contenido conocido en la base de datos (fuente de las miniaturas). */
   private lastSaved: Snapshot | null = null;
   private viewport: Viewport | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -87,7 +87,7 @@ export class SaveController {
     return this.status;
   }
 
-  /** Wire to Excalidraw's onChange. Cheap when nothing persistable changed. */
+  /** Conectar al onChange de Excalidraw. Barato cuando no cambió nada persistible. */
   handleChange(elements: readonly ExcalidrawElement[], appState: ChangeAppState, files: BinaryFiles) {
     if (this.disposed) return;
     this.viewport = viewportOf(appState);
@@ -95,16 +95,16 @@ export class SaveController {
     const hash = this.deps.hash(visible);
     const persisted = pickPersistedAppState(appState);
     if (!this.lastSaved && !this.latest && hash === this.savedHash) {
-      // First onChange after mount = the loaded content. Boards without an
-      // up-to-date thumbnail (imported, restored from backup) get one now.
+      // El primer onChange tras el montaje = el contenido cargado. Los tableros sin una
+      // miniatura actualizada (importados, restaurados desde un respaldo) la reciben ahora.
       this.lastSaved = { elements: visible, appState: persisted, files, hash };
       if (this.thumbnailHash !== hash) this.scheduleThumbnail(this.lastSaved);
     }
     const pendingHash = this.latest?.hash ?? this.savedHash;
     const pendingAppState = this.latest?.appState ?? this.savedAppState;
     if (hash === pendingHash && samePersistedAppState(persisted, pendingAppState)) {
-      // Only the viewport moved: it is written on flush, not on every pan.
-      // (Images may have finished loading: keep the newest files map.)
+      // Solo se movió el viewport: se escribe en el flush, no en cada desplazamiento.
+      // (Puede que las imágenes hayan terminado de cargar: se conserva el mapa de archivos más reciente.)
       if (this.latest) this.latest.files = files;
       return;
     }
@@ -117,7 +117,7 @@ export class SaveController {
     }, this.deps.debounceMs ?? SAVE_DEBOUNCE_MS);
   }
 
-  /** Save now (pending scene + viewport). With `final`, also refresh the thumbnail. */
+  /** Guarda de inmediato (escena pendiente + viewport). Con `final`, también actualiza la miniatura. */
   async flush({ final = false }: { final?: boolean } = {}): Promise<void> {
     if (this.saveTimer) {
       this.clearSaveTimer();
@@ -131,7 +131,7 @@ export class SaveController {
     }
   }
 
-  /** Flush everything and stop. Further changes are ignored. */
+  /** Hace flush de todo y se detiene. Los cambios posteriores se ignoran. */
   async dispose(): Promise<void> {
     if (this.disposed) return;
     await this.flush({ final: true });
@@ -181,7 +181,7 @@ export class SaveController {
     } catch (error) {
       console.error("[trazo] save failed", error);
       this.setStatus("error");
-      // Keep `latest`: the next change or flush retries.
+      // Se conserva `latest`: el siguiente cambio o flush reintenta.
     }
   }
 
@@ -216,7 +216,7 @@ export class SaveController {
       }
       this.thumbnailHash = snapshot.hash;
     } catch (error) {
-      // A missing thumbnail is cosmetic: the dashboard shows a placeholder.
+      // Una miniatura faltante es solo estética: el dashboard muestra un marcador de posición.
       console.warn("[trazo] thumbnail failed", error);
     }
   }

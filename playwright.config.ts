@@ -16,10 +16,10 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
-    // Touch + WebKit: the closest automated stand-in for iPad Safari.
+    // Touch + WebKit: lo más cercano a iPad Safari en pruebas automatizadas.
     { name: "ipad", use: { ...devices["iPad Pro 11 landscape"] } },
   ],
-  // Tests run against the production build (same as Vercel, incl. the service worker).
+  // Las pruebas corren contra el build de producción (igual que Vercel, incl. el service worker).
   webServer: {
     command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,

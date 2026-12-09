@@ -6,11 +6,11 @@ export type FolderId = string;
 export type TagId = string;
 
 /**
- * Board metadata only. The dashboard lists these rows without ever loading
- * scenes, files or thumbnails (separate tables).
+ * Solo metadatos del tablero. El dashboard lista estas filas sin cargar nunca
+ * escenas, archivos ni miniaturas (tablas separadas).
  *
- * IndexedDB cannot index booleans or `null`: favorites and trash use nullable
- * timestamps, and other filters run in memory (personal scale).
+ * IndexedDB no puede indexar booleanos ni `null`: favoritos y papelera usan
+ * timestamps nullables, y los demás filtros se ejecutan en memoria (escala personal).
  */
 export interface Board {
   id: BoardId;
@@ -19,20 +19,20 @@ export interface Board {
   tagIds: TagId[];
   favoritedAt: number | null;
   createdAt: number;
-  /** Last content change (scene saved). Metadata edits do not bump it. */
+  /** Último cambio de contenido (escena guardada). Editar metadatos no lo modifica. */
   updatedAt: number;
   openedAt: number;
   deletedAt: number | null;
-  /** Normalized title + text inside the board, for search. */
+  /** Título normalizado + texto dentro del tablero, para búsqueda. */
   searchText: string;
-  /** Excalidraw `hashElementsVersion` of the saved elements (0 = never saved). */
+  /** `hashElementsVersion` de Excalidraw de los elementos guardados (0 = nunca guardado). */
   sceneHash: number;
-  /** sceneHash the current thumbnail matches (null = none). Stale when ≠ sceneHash. */
+  /** sceneHash al que corresponde la miniatura actual (null = ninguna). Desactualizada si ≠ sceneHash. */
   thumbnailHash: number | null;
   freedrawCount: number;
 }
 
-/** The slice of Excalidraw's appState that belongs to a board. */
+/** La porción del appState de Excalidraw que pertenece a un tablero. */
 export type PersistedAppState = Partial<
   Pick<AppState, "viewBackgroundColor" | "gridSize" | "gridStep" | "gridModeEnabled">
 >;
@@ -45,19 +45,20 @@ export interface Viewport {
 
 export interface SceneRecord {
   boardId: BoardId;
-  /** Non-deleted elements only (same as excalidraw.com's local save). */
+  /** Solo elementos no eliminados (igual que el guardado local de excalidraw.com). */
   elements: readonly ExcalidrawElement[];
   appState: PersistedAppState;
   viewport: Viewport | null;
-  /** Image files referenced by `elements` (for GC and loading). */
+  /** Archivos de imagen referenciados por `elements` (para GC y carga). */
   fileIds: string[];
 }
 
 /**
- * Image binaries, keyed by Excalidraw's FileId (a hash of the content, so the
- * same image used in several boards is stored once). Raw bytes as an
- * ArrayBuffer: not a base64 dataURL (+33% size on every autosave), and not a
- * Blob (WebKit can't store Blobs in IndexedDB in Private Browsing).
+ * Binarios de imagen, con clave FileId de Excalidraw (un hash del contenido, de
+ * modo que la misma imagen usada en varios tableros se guarda una sola vez).
+ * Bytes crudos como ArrayBuffer: no un dataURL base64 (+33% de tamaño en cada
+ * autosave) ni un Blob (WebKit no puede guardar Blobs en IndexedDB en
+ * navegación privada).
  */
 export interface FileRecord {
   id: string;
@@ -69,12 +70,12 @@ export interface FileRecord {
 
 export interface ThumbnailRecord {
   boardId: BoardId;
-  /** PNG bytes. */
+  /** Bytes PNG. */
   data: ArrayBuffer;
   mimeType: string;
-  /** Canvas background, to fill the card around the image (letterboxing). */
+  /** Fondo del canvas, para rellenar la tarjeta alrededor de la imagen (letterboxing). */
   background: string;
-  /** sceneHash the thumbnail was rendered from. */
+  /** sceneHash a partir del cual se renderizó la miniatura. */
   sceneHash: number;
   updatedAt: number;
 }
@@ -89,12 +90,12 @@ export interface Folder {
 export interface Tag {
   id: TagId;
   name: string;
-  /** Palette key (themed) or custom `#rrggbb`. */
+  /** Clave de paleta (con tema) o `#rrggbb` personalizado. */
   color: LabelColorValue;
   createdAt: number;
 }
 
-/** Per-device preferences (not per board). */
+/** Preferencias por dispositivo (no por tablero). */
 export interface DeviceSettings {
   penMode: boolean;
   penDetected: boolean;

@@ -23,7 +23,7 @@ const buttonVariants = cva(
         danger: "bg-error text-bg-default hover:opacity-90",
       },
       size: {
-        // Touch screens get a ≥ 44px hit area (DESIGN.md, iPad HIG) without changing the layout.
+        // Las pantallas táctiles obtienen un área de toque ≥ 44px (DESIGN.md, iPad HIG) sin alterar el layout.
         sm: "h-8 px-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0",
         md: "h-10 px-4 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-0.5 pointer-coarse:after:inset-x-0",
         icon: "size-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
@@ -39,7 +39,7 @@ const buttonVariants = cva(
 
 type ButtonProps = React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
-    /** Render the child element (e.g. a `Link`) with button styles instead of a `<button>`. */
+    /** Renderiza el elemento hijo (p. ej. un `Link`) con estilos de botón en lugar de un `<button>`. */
     asChild?: boolean;
   };
 

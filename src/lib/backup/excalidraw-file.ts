@@ -9,9 +9,9 @@ export interface ExcalidrawFileData {
 }
 
 /**
- * Standard `.excalidraw` JSON (type "excalidraw", version 2), openable in
- * excalidraw.com. Written without loading Excalidraw so backups work from the
- * dashboard and in tests; Excalidraw's restore() normalizes it on load.
+ * JSON `.excalidraw` estándar (type "excalidraw", version 2), que se abre en
+ * excalidraw.com. Se escribe sin cargar Excalidraw para que los respaldos
+ * funcionen desde el dashboard y en tests; el restore() de Excalidraw lo normaliza al cargar.
  */
 export function serializeExcalidrawFile({ elements, appState, files }: ExcalidrawFileData): string {
   return JSON.stringify(

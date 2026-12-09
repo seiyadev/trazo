@@ -17,14 +17,15 @@ interface EditorTopBarProps {
   title: string;
   status: EditorStatus;
   compact: boolean;
-  /** Absent in read-only mode. */
+  /** Ausente en modo de solo lectura. */
   onRename?: () => void;
 }
 
 /**
- * Rendered by Excalidraw's renderTopRightUI, so it sits on the canvas: it uses
- * Excalidraw's island variables to blend with its toolbar. The title is a
- * button (not an input): text fields over the canvas trigger iPad Scribble.
+ * Lo renderiza renderTopRightUI de Excalidraw, por lo que queda sobre el canvas:
+ * usa las variables island de Excalidraw para integrarse con su barra de
+ * herramientas. El título es un botón (no un input): los campos de texto sobre
+ * el canvas activan Scribble en iPad.
  */
 export function EditorTopBar({ title, status, compact, onRename }: EditorTopBarProps) {
   const { label, Icon, className, spin } = STATUS[status];
@@ -45,7 +46,7 @@ export function EditorTopBar({ title, status, compact, onRename }: EditorTopBarP
         <button
           type="button"
           onClick={onRename}
-          // Visible text stays part of the name (WCAG 2.5.3 label in name).
+          // El texto visible sigue siendo parte del nombre (WCAG 2.5.3, label in name).
           aria-label={`Renombrar “${title}”`}
           title="Renombrar tablero"
           className={cn(

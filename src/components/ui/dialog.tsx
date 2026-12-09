@@ -44,9 +44,9 @@ const dialogContentVariants = cva(
   {
     variants: {
       size: {
-        /** Card detail. */
+        /** Detalle de tarjeta. */
         md: "max-w-[min(720px,calc(100vw-32px))]",
-        /** Confirmations. */
+        /** Confirmaciones. */
         sm: "max-w-[min(440px,calc(100vw-32px))]",
       },
     },
@@ -56,9 +56,9 @@ const dialogContentVariants = cva(
 
 type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> &
   VariantProps<typeof dialogContentVariants> & {
-    /** Render the top-right X close button (stays visible while the body scrolls). */
+    /** Muestra el botón X de cierre arriba a la derecha (sigue visible mientras el cuerpo se desplaza). */
     showClose?: boolean;
-    /** Classes for the positioned frame; `className` styles the scrolling body. */
+    /** Clases del marco posicionado; `className` da estilo al cuerpo con scroll. */
     contentClassName?: string;
   };
 

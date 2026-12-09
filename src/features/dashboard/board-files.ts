@@ -1,7 +1,7 @@
 /**
- * Import/export from the dashboard. Anything that needs Excalidraw (parsing
- * images with embedded scenes, rendering PNG/SVG, thumbnails) loads the
- * adapter on demand, so the dashboard bundle stays Excalidraw-free.
+ * Importación/exportación desde el dashboard. Todo lo que necesita Excalidraw (leer
+ * imágenes con escenas incrustadas, renderizar PNG/SVG, miniaturas) carga el
+ * adapter bajo demanda, de modo que el bundle del dashboard queda libre de Excalidraw.
  */
 import { restoreBackup, type RestoreResult } from "@/lib/backup/backup";
 import { serializeExcalidrawFile } from "@/lib/backup/excalidraw-file";
@@ -15,7 +15,7 @@ import { collectFileIds } from "@/lib/search";
 
 const loadAdapter = () => import("@/lib/excalidraw/adapter");
 
-/** Warm the editor chunk (hover/focus on a card) so opening a board feels instant. */
+/** Precarga el chunk del editor (hover/foco en una tarjeta) para que abrir un tablero se sienta instantáneo. */
 export function preloadEditor() {
   void import("@/features/editor/EditorPage");
 }
@@ -56,7 +56,7 @@ export interface ImportSummary {
   failed: { name: string; reason: string }[];
 }
 
-/** Each scene file becomes a new board; .zip restores a backup; .excalidrawlib joins the library. */
+/** Cada archivo de escena se convierte en un tablero nuevo; .zip restaura un respaldo; .excalidrawlib se une a la biblioteca. */
 export async function importFiles(files: readonly File[], folderId: FolderId | null): Promise<ImportSummary> {
   const summary: ImportSummary = { boards: [], libraryItems: 0, backups: [], failed: [] };
 

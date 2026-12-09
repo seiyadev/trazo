@@ -24,7 +24,7 @@ export async function updateDeviceSettings(patch: Partial<DeviceSettings>): Prom
   });
 }
 
-/** Excalidraw's shape library is global (shared by every board). */
+/** La biblioteca de formas de Excalidraw es global (compartida por todos los tableros). */
 export async function loadLibraryItems(): Promise<LibraryItems> {
   return (await getMeta("library")) ?? [];
 }

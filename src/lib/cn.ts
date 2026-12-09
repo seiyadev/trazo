@@ -1,8 +1,8 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// Custom font sizes and easing from DESIGN.md. Without this, tailwind-merge
-// reads `text-mono-sm` as a color and drops `text-fg-muted` next to it.
+// Tamaños de fuente y easing personalizados de DESIGN.md. Sin esto, tailwind-merge
+// lee `text-mono-sm` como un color y descarta `text-fg-muted` junto a él.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {

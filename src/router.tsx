@@ -12,7 +12,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, Component: DashboardPage },
       {
-        // Lazy: Excalidraw (~320 KB gz) only loads when a board opens.
+        // Lazy: Excalidraw (~320 KB gz) solo se carga al abrir un tablero.
         path: "b/:boardId",
         lazy: {
           Component: async () => (await import("@/features/editor/EditorPage")).EditorPage,

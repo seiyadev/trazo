@@ -8,15 +8,15 @@ import { cn } from "@/lib/cn";
 import { buttonVariants } from "@/components/ui/button";
 
 const DEFAULT_DURATION = 5000;
-/** Errors and warnings stay longer: they often need a second read or a retry. */
+/** Los errores y avisos permanecen más tiempo: suelen requerir una segunda lectura o un reintento. */
 const LONG_DURATION = 10000;
-/** Older toasts are dropped once this many are queued. */
+/** Los toasts más antiguos se descartan al acumularse esta cantidad. */
 const TOAST_LIMIT = 3;
-/** Time left for the exit animation before a dismissed toast leaves the store. */
+/** Tiempo para la animación de salida antes de que un toast cerrado salga del store. */
 const REMOVE_DELAY = 1000;
 
 /* -------------------------------------------------------------------------- */
-/* Styled Radix parts                                                         */
+/* Partes de Radix con estilos                                                */
 /* -------------------------------------------------------------------------- */
 
 function ToastProvider({
@@ -41,11 +41,11 @@ function ToastViewport({
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
-      // Keeps toasts exposed while a modal dialog hides the rest of the page:
-      // aria-hidden's hideOthers() skips [aria-live] nodes. "off": Radix announces toasts itself.
+      // Mantiene los toasts expuestos mientras un diálogo modal oculta el resto de la página:
+      // hideOthers() de aria-hidden omite los nodos [aria-live]. "off": Radix anuncia los toasts por sí mismo.
       aria-live="off"
       className={cn(
-        // Bottom-center on mobile, bottom-right from md.
+        // Abajo al centro en móvil, abajo a la derecha desde md.
         "fixed bottom-0 left-1/2 z-(--z-toast) m-0 flex max-h-dvh w-full max-w-[420px] -translate-x-1/2 list-none flex-col gap-2 p-4 pb-[max(16px,env(safe-area-inset-bottom))]",
         "md:right-0 md:left-auto md:translate-x-0",
         className,
@@ -66,13 +66,13 @@ const toastVariants = cva(
   {
     variants: {
       variant: {
-        /** Neutral, reversible changes (archived, moved). */
+        /** Cambios neutros y reversibles (archivado, movido). */
         default: "border-border-default bg-bg-elevated text-fg-default",
-        /** Something was created or came back (restored, completed). */
+        /** Algo se creó o volvió (restaurado, completado). */
         success: "border-border-default bg-bg-elevated text-fg-default",
-        /** Background information (reminders). */
+        /** Información de fondo (recordatorios). */
         info: "border-border-default bg-bg-elevated text-fg-default",
-        /** Needs attention but nothing failed (read-only, session expired). */
+        /** Requiere atención, pero nada falló (solo lectura, sesión expirada). */
         warning: "border-transparent bg-warning-bg text-fg-default",
         error: "border-transparent bg-error-bg text-fg-default",
       },
@@ -154,12 +154,12 @@ function ToastClose({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Imperative API                                                             */
+/* API imperativa                                                             */
 /* -------------------------------------------------------------------------- */
 
 type ToastVariant = NonNullable<VariantProps<typeof toastVariants>["variant"]>;
 
-/** The icon is the non-color cue for the variant (default has none). */
+/** El ícono es la señal no cromática de la variante (default no tiene). */
 const VARIANT_ICONS: Partial<Record<ToastVariant, { Icon: LucideIcon; className: string }>> = {
   success: { Icon: CheckCircle2, className: "text-success" },
   info: { Icon: Info, className: "text-info" },
@@ -171,26 +171,26 @@ type ToastOptions = {
   title: React.ReactNode;
   description?: React.ReactNode;
   variant?: ToastVariant;
-  /** One action button (e.g. "Undo"). Clicking it also closes the toast. */
+  /** Un botón de acción (p. ej. "Deshacer"). Al hacer clic también cierra el toast. */
   action?: {
     label: string;
     onClick: () => void;
-    /** For screen readers: the lasting way to do this after the toast is gone. */
+    /** Para lectores de pantalla: la forma permanente de hacerlo cuando el toast ya no esté. */
     altText?: string;
   };
-  /** Milliseconds before auto-dismiss. Default 5000 (10000 for errors and warnings). */
+  /** Milisegundos antes del cierre automático. Por defecto 5000 (10000 para errores y avisos). */
   duration?: number;
 };
 
 type ToastRecord = ToastOptions & { id: string; open: boolean };
 
-// Client-only UI state: a module-level store is fine here.
+// Estado de UI solo en el cliente: un store a nivel de módulo es suficiente aquí.
 const useToastStore = create<{ toasts: ToastRecord[] }>(() => ({ toasts: [] }));
 
 let toastCount = 0;
 const removeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** Show a toast. Requires `<Toaster />` to be mounted. Returns the toast id. */
+/** Muestra un toast. Requiere que `<Toaster />` esté montado. Devuelve el id del toast. */
 function toast(options: ToastOptions): string {
   toastCount += 1;
   const id = `toast-${toastCount}`;
@@ -200,7 +200,7 @@ function toast(options: ToastOptions): string {
   return id;
 }
 
-/** Close a toast (plays the exit animation, then removes it). */
+/** Cierra un toast (reproduce la animación de salida y luego lo elimina). */
 function dismissToast(id: string) {
   useToastStore.setState((state) => ({
     toasts: state.toasts.map((item) => (item.id === id ? { ...item, open: false } : item)),
@@ -217,7 +217,7 @@ function dismissToast(id: string) {
   );
 }
 
-/** Mount once (client side). Renders the provider, the viewport and queued toasts. */
+/** Montar una sola vez (lado cliente). Renderiza el provider, el viewport y los toasts en cola. */
 function Toaster() {
   const toasts = useToastStore((state) => state.toasts);
 

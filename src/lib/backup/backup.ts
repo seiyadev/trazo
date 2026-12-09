@@ -35,10 +35,11 @@ export interface BackupResult {
 }
 
 /**
- * Full backup: one standalone `.excalidraw` per board (images embedded, so each
- * opens in excalidraw.com too), thumbnails, the shape library and a manifest
- * with folders, tags and board metadata. Also the way to move boards between
- * devices (Mac ↔ iPad) while there is no sync.
+ * Backup completo: un `.excalidraw` independiente por tablero (con imágenes
+ * incrustadas, así cada uno abre también en excalidraw.com), miniaturas, la
+ * biblioteca de formas y un manifiesto con carpetas, etiquetas y metadatos de
+ * tableros. También es la forma de mover tableros entre dispositivos
+ * (Mac ↔ iPad) mientras no haya sincronización.
  */
 export async function createBackup(now = Date.now()): Promise<BackupResult> {
   const [boards, scenes, folders, tags, thumbnails, libraryItems] = await Promise.all([
@@ -66,7 +67,7 @@ export async function createBackup(now = Date.now()): Promise<BackupResult> {
     const thumb = thumbsById.get(board.id);
     if (thumb) {
       entry.thumbnail = `thumbnails/${board.id}.png`;
-      // PNG is already compressed.
+      // El PNG ya está comprimido.
       entries[entry.thumbnail] = [new Uint8Array(thumb.data), { level: 0 }];
     }
     manifestBoards.push(entry);
@@ -98,7 +99,7 @@ export async function createBackup(now = Date.now()): Promise<BackupResult> {
   };
 }
 
-/** Call after the backup file was handed to the user. */
+/** Llamar después de entregar el archivo de backup al usuario. */
 export async function markBackupDone(at = Date.now()): Promise<void> {
   await setLastBackupAt(at);
 }
@@ -110,9 +111,9 @@ export interface RestoreResult {
 }
 
 /**
- * Merges a backup into this device: by board id, the newer `updatedAt` wins
- * (so restoring an old backup never overwrites newer work). Folders, tags and
- * library items are added when missing.
+ * Combina un backup en este dispositivo: por id de tablero, gana el `updatedAt`
+ * más reciente (así restaurar un backup antiguo nunca sobrescribe trabajo más
+ * nuevo). Las carpetas, etiquetas y elementos de la biblioteca se agregan si faltan.
  */
 export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
   let entries: Record<string, Uint8Array>;
@@ -196,7 +197,7 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
   return result;
 }
 
-/** True when boards changed since the last backup and it's been a while. */
+/** Verdadero cuando hay tableros modificados desde el último backup y ya pasó un tiempo. */
 export function needsBackupReminder(boards: readonly Board[], lastBackupAt: number | null, now = Date.now()): boolean {
   const live = boards.filter((board) => board.deletedAt === null);
   if (live.length === 0) return false;

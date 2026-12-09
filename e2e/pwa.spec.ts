@@ -24,7 +24,7 @@ test("works offline after the first visit", async ({ page, context, browserName 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Todos los tableros" })).toBeVisible();
 
-  // The editor chunk, Excalidraw and its fonts come from the precache.
+  // El chunk del editor, Excalidraw y sus fuentes salen del precache.
   const boardId = await createBoardFromDashboard(page);
   await drawRectangle(page);
   await waitForSaved(page, boardId, 1);

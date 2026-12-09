@@ -25,7 +25,7 @@ export const DB_NAME = "trazo";
 export function createDb(name = DB_NAME): TrazoDB {
   const db = new Dexie(name) as TrazoDB;
 
-  // v1. Never edit a shipped version: add db.version(2) with an upgrade().
+  // v1. Nunca editar una versión publicada: agregar db.version(2) con un upgrade().
   db.version(1).stores({
     boards: "id, folderId, *tagIds, updatedAt, openedAt, favoritedAt, deletedAt",
     scenes: "boardId",

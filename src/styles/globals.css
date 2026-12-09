@@ -4,11 +4,11 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 /*
- * Design tokens — source of truth is DESIGN.md (derived from the seiyadev
- * Design System / Rinlua). @theme holds the DARK values (default theme).
- * Light values are overridden in @layer base for [data-theme="light"] and for
- * auto mode (no attribute + prefers-color-scheme: light). Keep both light
- * blocks in sync.
+ * Design tokens: la fuente de verdad es DESIGN.md (derivado del Design System
+ * de seiyadev / Rinlua). @theme contiene los valores DARK (tema por defecto).
+ * Los valores light se sobrescriben en @layer base para [data-theme="light"] y para
+ * el modo auto (sin atributo + prefers-color-scheme: light). Mantener ambos
+ * bloques light sincronizados.
  */
 @theme static {
   --color-*: initial;
@@ -20,7 +20,7 @@
 
   --breakpoint-2xl: 90rem;
 
-  /* Backgrounds & surfaces */
+  /* Fondos y superficies */
   --color-bg-default: #0d0d15;
   --color-bg-elevated: #14141f;
   --color-bg-sunken: #0d0d15;
@@ -28,13 +28,13 @@
   --color-surface-2: #1e1e2d;
   --color-surface-3: #2e2e42;
 
-  /* Foreground */
+  /* Primer plano */
   --color-fg-default: #f4f4f9;
   --color-fg-muted: #b8b8c8;
   --color-fg-subtle: #888899;
   --color-fg-faint: #636378;
 
-  /* Accent */
+  /* Acento */
   --color-accent: #754cd7;
   --color-accent-hover: #5e39b7;
   --color-accent-fg: #fafafd;
@@ -44,14 +44,14 @@
 
   --color-signal: #a3e635;
 
-  /* Borders */
+  /* Bordes */
   --color-border-default: #1e1e2d;
   --color-border-strong: #2e2e42;
   --color-border-faint: #14141f;
-  /* Boundaries of form controls (inputs, checkboxes, switches): ≥ 3:1 on every surface. */
+  /* Límites de los controles de formulario (inputs, checkboxes, switches): ≥ 3:1 en toda superficie. */
   --color-border-control: #707088;
 
-  /* Kanban surfaces (component tokens) */
+  /* Superficies kanban (tokens de componente) */
   --color-list: #14141f;
   --color-card: #1e1e2d;
 
@@ -65,7 +65,7 @@
   --color-info: #60a5fa;
   --color-info-bg: #0c1a2e;
 
-  /* Labels */
+  /* Etiquetas */
   --color-label-green: #4ade80;
   --color-label-green-fg: #0d0d15;
   --color-label-yellow: #facc15;
@@ -87,7 +87,7 @@
   --color-label-black: #888899;
   --color-label-black-fg: #0d0d15;
 
-  /* Typography */
+  /* Tipografía */
   --text-heading: 24px;
   --text-heading--line-height: 1.2;
   --text-heading--letter-spacing: -0.01em;
@@ -109,7 +109,7 @@
   --text-wordmark--line-height: 1.3;
   --text-wordmark--font-weight: 700;
 
-  /* Radius */
+  /* Radios */
   --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 8px;
@@ -118,7 +118,7 @@
   --radius-2xl: 24px;
   --radius-full: 9999px;
 
-  /* Shadows (color part is themed below) */
+  /* Sombras (la parte de color tiene tema más abajo) */
   --shadow-sm: 0 1px 3px var(--shadow-color-sm);
   --shadow-md: 0 4px 16px var(--shadow-color-md);
   --shadow-lg: 0 8px 32px var(--shadow-color-lg);
@@ -128,7 +128,7 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* Radix animations */
+  /* Animaciones de Radix */
   --animate-fade-in: fade-in var(--dur-base) var(--ease-out);
   --animate-fade-out: fade-out var(--dur-fast) var(--ease-out);
   --animate-pop-in: pop-in var(--dur-base) var(--ease-out);
@@ -139,7 +139,7 @@
   --animate-collapsible-up: collapsible-up var(--dur-base) var(--ease-out);
 }
 
-/* Self-hosted variable fonts (@fontsource-variable/*), so the app works offline. */
+/* Fuentes variables autoalojadas (@fontsource-variable/*), para que la app funcione offline. */
 @theme {
   --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
@@ -351,7 +351,7 @@
   }
 }
 
-/* ── App shell: full-height, touch-first (iPad-ready from day one) ───────── */
+/* ── App shell: alto completo, touch-first (listo para iPad desde el día uno) ── */
 @layer base {
   html,
   body {
@@ -361,7 +361,7 @@
 
   body {
     -webkit-touch-callout: none;
-    /* Own UI: no double-tap zoom delay. The Excalidraw canvas sets `none` itself. */
+    /* UI propia: sin retraso de zoom por doble toque. El canvas de Excalidraw define `none` por sí mismo. */
     touch-action: manipulation;
   }
 
@@ -373,9 +373,9 @@
 }
 
 /*
- * Excalidraw theming: brand violet instead of Excalidraw's #6965db.
- * `:root .excalidraw` beats the package's `.excalidraw` rules, which load later
- * (the editor chunk is lazy).
+ * Tema de Excalidraw: violeta de marca en lugar del #6965db de Excalidraw.
+ * `:root .excalidraw` se impone a las reglas `.excalidraw` del paquete, que cargan después
+ * (el chunk del editor es lazy).
  */
 :root .excalidraw {
   --ui-font: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -400,7 +400,7 @@
   --color-selection: #8c63ed;
 }
 
-/* Thumbnails are rendered in light mode; dark UI applies Excalidraw's own canvas filter. */
+/* Las miniaturas se renderizan en modo light; la UI dark aplica el filtro de canvas propio de Excalidraw. */
 @utility excalidraw-dark-filter {
   filter: invert(93%) hue-rotate(180deg);
 }

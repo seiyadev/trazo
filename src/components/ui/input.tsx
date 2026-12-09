@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
-/** Shared field look for Input, Textarea and other text-entry controls (DESIGN.md "Input / Textarea"). */
+/** Aspecto compartido de campo para Input, Textarea y otros controles de texto (DESIGN.md "Input / Textarea"). */
 const fieldClass = [
   "w-full min-w-0 rounded-md border border-border-control bg-bg-sunken px-3 text-body text-fg-default",
   "placeholder:text-fg-faint outline-hidden transition-colors duration-(--dur-fast) ease-out",

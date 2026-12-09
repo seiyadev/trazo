@@ -2,7 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <!-- Zoomable everywhere; the editor route locks it while a canvas is mounted (useCanvasViewport). -->
+    <!-- Zoom habilitado en todas partes; la ruta del editor lo bloquea mientras hay un canvas montado (useCanvasViewport). -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="color-scheme" content="dark light" />
@@ -14,9 +14,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Trazo</title>
     <script>
-      // Excalidraw loads its fonts from <origin>/fonts (copied by scripts/copy-excalidraw-fonts.mjs).
+      // Excalidraw carga sus fuentes desde <origin>/fonts (copiadas por scripts/copy-excalidraw-fonts.mjs).
       window.EXCALIDRAW_ASSET_PATH = "/";
-      // Apply the stored theme before first paint (no attribute = follow the system).
+      // Aplica el tema guardado antes del primer renderizado (sin atributo = seguir el sistema).
       try {
         var theme = localStorage.getItem("trazo:theme");
         if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;

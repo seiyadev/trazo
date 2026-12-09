@@ -1,6 +1,6 @@
-// Copies Excalidraw's font files into public/fonts so they are served by the
-// app itself (window.EXCALIDRAW_ASSET_PATH = "/") instead of the esm.sh CDN.
-// Needed for offline use (PWA). Skips the copy when the version marker matches.
+// Copia las fuentes de Excalidraw a public/fonts para que las sirva la propia
+// app (window.EXCALIDRAW_ASSET_PATH = "/") en lugar del CDN esm.sh.
+// Necesario para uso sin conexión (PWA). Omite la copia si el marcador de versión coincide.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

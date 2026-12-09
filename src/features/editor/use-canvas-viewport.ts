@@ -4,9 +4,10 @@ const CANVAS_VIEWPORT =
   "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
 
 /**
- * While the canvas is mounted, page zoom is locked (same as excalidraw.com) so
- * pinch and double-tap reach Excalidraw instead of zooming the page on iPad.
- * The dashboard keeps browser zoom (WCAG 1.4.4).
+ * Mientras el canvas está montado, el zoom de la página se bloquea (igual que
+ * en excalidraw.com) para que el pellizco y el doble toque lleguen a Excalidraw
+ * en vez de hacer zoom en la página en iPad. El dashboard conserva el zoom del
+ * navegador (WCAG 1.4.4).
  */
 export function useCanvasViewport() {
   useEffect(() => {

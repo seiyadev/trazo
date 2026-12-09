@@ -36,7 +36,7 @@ export function BoardCard({ board, folders, tags }: BoardCardProps) {
           "relative aspect-[4/3] overflow-hidden",
           thumbnail ? (dark ? "excalidraw-dark-filter" : undefined) : "bg-surface-2",
         )}
-        // The board's own canvas color (user data) fills around the image.
+        // El color de canvas propio del tablero (dato del usuario) rellena alrededor de la imagen.
         style={thumbnail ? { backgroundColor: thumbnail.background } : undefined}
       >
         {thumbnail ? (

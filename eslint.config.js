@@ -20,9 +20,9 @@ export default defineConfig([
     },
   },
   {
-    // Single migration point: only these two files may import Excalidraw.
-    // The next upstream release renames APIs (excalidrawAPI → onExcalidrawAPI,
-    // exportTo* → exportScene, …); keeping imports here limits the blast radius.
+    // Único punto de migración: solo estos dos archivos pueden importar Excalidraw.
+    // La próxima versión upstream renombra APIs (excalidrawAPI → onExcalidrawAPI,
+    // exportTo* → exportScene, …); mantener los imports aquí limita el alcance del cambio.
     files: ['src/**/*.{ts,tsx}', 'tests/**/*.ts'],
     ignores: ['src/lib/excalidraw/adapter.ts', 'src/lib/excalidraw/types.ts'],
     rules: {
@@ -41,7 +41,7 @@ export default defineConfig([
     },
   },
   {
-    // shadcn-style wrappers export variants next to components.
+    // Los wrappers estilo shadcn exportan variantes junto a los componentes.
     files: ['src/components/ui/**/*.{ts,tsx}'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },

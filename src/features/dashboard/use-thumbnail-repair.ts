@@ -6,7 +6,7 @@ import { clearThumbnail, putThumbnail } from "@/lib/db/thumbnails";
 import type { Board } from "@/lib/db/types";
 import { binaryFilesMap, toBinaryFiles } from "@/lib/excalidraw/scene-utils";
 
-/** Per session: a board whose thumbnail fails to render isn't retried in a loop. */
+/** Por sesión: un tablero cuya miniatura falla al renderizarse no se reintenta en bucle. */
 const attempted = new Set<string>();
 const MAX_PER_RUN = 12;
 
@@ -15,9 +15,10 @@ export function isThumbnailStale(board: Board): boolean {
 }
 
 /**
- * Self-healing thumbnails: boards whose thumbnail is missing or outdated (tab
- * closed before it rendered, imports, old backups) get one rendered in the
- * background. Excalidraw is only loaded when there is something to repair.
+ * Miniaturas autorreparables: los tableros cuya miniatura falta o está
+ * desactualizada (pestaña cerrada antes de renderizarla, importaciones,
+ * respaldos antiguos) reciben una renderizada en segundo plano. Excalidraw solo
+ * se carga cuando hay algo que reparar.
  */
 export function useThumbnailRepair(boards: readonly Board[] | undefined) {
   const stale = (boards ?? []).filter((board) => isThumbnailStale(board) && !attempted.has(`${board.id}:${board.sceneHash}`));

@@ -7,7 +7,7 @@ import type { Board, Folder, Tag } from "@/lib/db/types";
 
 const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
 
-/** `undefined` while the first read is in flight. */
+/** `undefined` mientras la primera lectura está en curso. */
 export function useBoards(): Board[] | undefined {
   return useLiveQuery(() => db.boards.toArray(), []);
 }
@@ -24,7 +24,7 @@ export function useLastBackupAt(): number | null | undefined {
   return useLiveQuery(() => getLastBackupAt(), []);
 }
 
-/** Object URL for a board's thumbnail (revoked when it changes or unmounts) + its canvas color. */
+/** Object URL de la miniatura de un tablero (se revoca al cambiar o desmontar) + el color de su canvas. */
 export function useThumbnail(boardId: string): { url: string; background: string } | null {
   const record = useLiveQuery(async () => (await db.thumbnails.get(boardId)) ?? null, [boardId], null);
   const url = useMemo(

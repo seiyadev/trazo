@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import type { LabelColor } from "@/lib/constants";
 import { isPaletteColor, readableTextOn, type LabelColorValue } from "@/lib/labels/colors";
 
-// Static map: Tailwind can only generate classes it can see in source.
+// Mapa estático: Tailwind solo puede generar las clases que ve en el código fuente.
 const fill: Record<LabelColor, string> = {
   green: "bg-label-green text-label-green-fg",
   yellow: "bg-label-yellow text-label-yellow-fg",
@@ -33,14 +33,14 @@ const labelChipVariants = cva(
 );
 
 type LabelChipProps = Omit<React.ComponentProps<"span">, "color" | "children"> & {
-  /** Palette key (themed tokens) or custom `#rrggbb` (same fill in both themes). */
+  /** Clave de paleta (tokens con tema) o `#rrggbb` personalizado (mismo relleno en ambos temas). */
   color: LabelColorValue | string;
   name?: string | null;
-  /** `bar`: collapsed 8px bar (card front). `chip`: expanded chip with the name. */
+  /** `bar`: barra colapsada de 8px (frente de la tarjeta). `chip`: chip expandido con el nombre. */
   size?: "bar" | "chip";
 };
 
-/** Display name of a palette key ("black" renders gray). */
+/** Nombre visible de una clave de paleta ("black" se muestra como gris). */
 const COLOR_NAMES: Record<LabelColor, string> = {
   green: "Verde",
   yellow: "Amarillo",
@@ -58,12 +58,12 @@ export function paletteColorName(value: string) {
   return COLOR_NAMES[value as LabelColor] ?? value;
 }
 
-/** Trello-style board label. Server-component safe. */
+/** Etiqueta de tablero estilo Trello. Segura para server components. */
 function LabelChip({ color, name, size = "chip", className, style, ...props }: LabelChipProps) {
   const label = name?.trim() || undefined;
   const showText = size === "chip" && label !== undefined;
   const palette = isPaletteColor(color);
-  // Custom fills are user data: inline color, text picked for contrast (DESIGN.md "Label palette").
+  // Los rellenos personalizados son datos del usuario: color en línea, texto elegido por contraste (DESIGN.md "Label palette").
   const customStyle = palette ? undefined : { backgroundColor: color, color: readableTextOn(color) };
   const colorName = palette ? paletteColorName(color) : `Personalizado ${color}`;
 
@@ -72,7 +72,7 @@ function LabelChip({ color, name, size = "chip", className, style, ...props }: L
       data-slot="label-chip"
       data-color={palette ? color : "custom"}
       data-size={size}
-      // Color-only chips and bars still need an accessible name.
+      // Los chips y barras solo de color igual necesitan un nombre accesible.
       {...(showText ? {} : { role: "img", "aria-label": label ? `Etiqueta ${label}` : `Etiqueta ${colorName}` })}
       title={size === "bar" ? (label ?? `Etiqueta ${colorName}`) : undefined}
       className={cn(labelChipVariants({ size }), palette && fill[color as LabelColor], className)}

@@ -42,7 +42,7 @@ import { openDashboardDialog } from "@/features/dashboard/dashboard-dialog-store
 import { duplicateBoard, moveBoardToFolder, restoreBoard, setFavorite, toggleBoardTag } from "@/lib/db/boards";
 import type { Board, Folder, Tag } from "@/lib/db/types";
 
-/** Dropdown (⋯ button) and context menu (right click / long press) share the same items. */
+/** El menú desplegable (botón ⋯) y el menú contextual (clic derecho / pulsación larga) comparten los mismos ítems. */
 const DROPDOWN = {
   Item: DropdownMenuItem,
   Separator: DropdownMenuSeparator,
@@ -56,7 +56,7 @@ const DROPDOWN = {
 
 type MenuKit = typeof DROPDOWN;
 
-// Radix ContextMenu parts take the same props as their DropdownMenu twins.
+// Las partes de Radix ContextMenu reciben las mismas props que sus equivalentes de DropdownMenu.
 const CONTEXT = {
   Item: ContextMenuItem,
   Separator: ContextMenuSeparator,
@@ -175,7 +175,7 @@ export function BoardMenuItems({ kind, board, folders, tags }: BoardMenuItemsPro
               key={tag.id}
               checked={board.tagIds.includes(tag.id)}
               onCheckedChange={() => void toggleBoardTag(board.id, tag.id)}
-              // Keep the menu open to toggle several tags.
+              // Mantiene el menú abierto para alternar varias etiquetas.
               onSelect={(event: Event) => event.preventDefault()}
             >
               <LabelChip color={tag.color} size="bar" className="w-4" />

@@ -1,8 +1,8 @@
 import { cva } from "class-variance-authority";
 
 /**
- * Shared classes for DropdownMenu, ContextMenu and Menubar (DESIGN.md
- * "Popover / Menu"). Each wrapper adds its own z-index and transform-origin.
+ * Clases compartidas para DropdownMenu, ContextMenu y Menubar (DESIGN.md
+ * "Popover / Menu"). Cada wrapper agrega su propio z-index y transform-origin.
  */
 
 export const menuContentClass =
@@ -10,8 +10,8 @@ export const menuContentClass =
 
 export const menuGroupClass = "flex flex-col gap-0.5";
 
-// Items live in a roving-focus list: the highlighted background is the focus
-// indicator (outline would be clipped by the menu's overflow).
+// Los ítems viven en una lista con roving focus: el fondo resaltado es el indicador
+// de foco (el outline quedaría recortado por el overflow del menú).
 export const menuItemVariants = cva(
   "relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-body-sm outline-hidden transition-colors duration-(--dur-fast) ease-out data-[disabled]:pointer-events-none data-[disabled]:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {

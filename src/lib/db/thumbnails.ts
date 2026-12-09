@@ -3,17 +3,17 @@ import type { BoardId } from "@/lib/db/types";
 
 export const DEFAULT_CANVAS_BACKGROUND = "#ffffff";
 
-/** Stores a thumbnail and marks it current for `sceneHash` (Board.thumbnailHash). */
+/** Guarda una miniatura y la marca como vigente para `sceneHash` (Board.thumbnailHash). */
 export async function putThumbnail(
   boardId: BoardId,
   blob: Blob,
   sceneHash: number,
   background = DEFAULT_CANVAS_BACKGROUND,
 ): Promise<void> {
-  // Read the bytes first: awaiting non-IndexedDB work inside a transaction commits it early.
+  // Leer primero los bytes: esperar trabajo ajeno a IndexedDB dentro de una transacción la confirma antes de tiempo.
   const data = await blob.arrayBuffer();
   await db.transaction("rw", db.boards, db.thumbnails, async () => {
-    // The board may have been purged while the thumbnail rendered.
+    // El tablero pudo haberse purgado mientras se renderizaba la miniatura.
     if (!(await db.boards.get(boardId))) return;
     await db.thumbnails.put({
       boardId,
@@ -27,7 +27,7 @@ export async function putThumbnail(
   });
 }
 
-/** Empty board: no thumbnail, but up to date for this sceneHash. */
+/** Tablero vacío: sin miniatura, pero al día para este sceneHash. */
 export async function clearThumbnail(boardId: BoardId, sceneHash: number): Promise<void> {
   await db.transaction("rw", db.boards, db.thumbnails, async () => {
     await db.thumbnails.delete(boardId);

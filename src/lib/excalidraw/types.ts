@@ -1,7 +1,7 @@
 /**
- * Type-only re-exports of Excalidraw types. Together with adapter.ts, this is
- * the only file allowed to import from `@excalidraw/excalidraw` (ESLint rule),
- * so an upstream upgrade only touches these two files.
+ * Re-exportaciones solo de tipos de Excalidraw. Junto con adapter.ts, es el
+ * único archivo con permiso para importar de `@excalidraw/excalidraw` (regla de
+ * ESLint), así que una actualización upstream solo toca estos dos archivos.
  */
 export type {
   ExcalidrawElement,

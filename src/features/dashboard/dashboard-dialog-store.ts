@@ -20,8 +20,8 @@ interface DialogStore {
 
 export const useDashboardDialog = create<DialogStore>((set) => ({
   dialog: null,
-  // Deferred one tick: opening a dialog from a menu item while the menu is
-  // closing otherwise loses focus (and leaves pointer-events locked).
+  // Diferido un tick: abrir un diálogo desde un ítem de menú mientras el menú
+  // se cierra, de otro modo pierde el foco (y deja pointer-events bloqueado).
   open: (dialog) => setTimeout(() => set({ dialog }), 0),
   close: () => set({ dialog: null }),
 }));

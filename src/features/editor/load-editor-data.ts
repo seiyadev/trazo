@@ -10,7 +10,7 @@ import { countFreedraw } from "@/lib/search";
 export interface EditorData {
   initialData: ExcalidrawInitialDataState;
   device: DeviceSettings;
-  /** Baseline for the save controller (what is already in the database). */
+  /** Línea base para el controlador de guardado (lo que ya está en la base de datos). */
   baseline: {
     sceneHash: number;
     appState: PersistedAppState;
@@ -37,7 +37,7 @@ export async function loadEditorData(boardId: BoardId, theme: "dark" | "light"):
     device,
     baseline: {
       sceneHash: sceneHash(elements),
-      // Normalized by restore() (defaults filled in): the first onChange matches it.
+      // Normalizado por restore() (con valores por defecto completados): el primer onChange coincide con él.
       appState: pickPersistedAppState(initialData.appState ?? {}),
       viewport: loaded.scene.viewport,
       freedrawCount: countFreedraw(elements),

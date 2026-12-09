@@ -3,9 +3,9 @@ import type { ExcalidrawImperativeAPI, ToolType } from "@/lib/excalidraw/types";
 type SwitchableTool = Exclude<ToolType, "image">;
 
 /**
- * App-level editor commands. Menu items use them today; a future native iPad
- * shell can bridge Apple Pencil double-tap/squeeze (UIPencilInteraction) here,
- * since Safari does not expose those gestures to the web.
+ * Comandos del editor a nivel de app. Hoy los usan los ítems de menú; un futuro
+ * shell nativo para iPad puede conectar aquí el doble toque/apretón del Apple
+ * Pencil (UIPencilInteraction), ya que Safari no expone esos gestos a la web.
  */
 export function createEditorCommands(api: ExcalidrawImperativeAPI) {
   let toolBeforeEraser: SwitchableTool = "freedraw";
@@ -14,7 +14,7 @@ export function createEditorCommands(api: ExcalidrawImperativeAPI) {
     setTool(type: SwitchableTool) {
       api.setActiveTool({ type });
     },
-    /** Pencil-style "switch to eraser and back". */
+    /** Estilo Pencil: "cambiar a borrador y volver". */
     toggleEraser() {
       const current = api.getAppState().activeTool.type;
       if (current === "eraser") {
@@ -24,7 +24,7 @@ export function createEditorCommands(api: ExcalidrawImperativeAPI) {
       if (current !== "custom" && current !== "image") toolBeforeEraser = current;
       api.setActiveTool({ type: "eraser" });
     },
-    /** In pen mode fingers pan/zoom and only the pen draws. */
+    /** En modo lápiz los dedos hacen pan/zoom y solo el lápiz dibuja. */
     togglePenMode(): boolean {
       const next = !api.getAppState().penMode;
       api.updateScene({ appState: { penMode: next } });

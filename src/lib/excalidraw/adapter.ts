@@ -1,11 +1,11 @@
 /**
- * The ONLY runtime import of @excalidraw/excalidraw (pinned to 0.18.1).
+ * La ÚNICA importación en runtime de @excalidraw/excalidraw (fijado en 0.18.1).
  *
- * Everything the app needs from Excalidraw goes through this file, so a future
- * upgrade (next release renames excalidrawAPI → onExcalidrawAPI,
- * exportTo* → exportScene, scrollToContent → setViewport, adds onThemeChange)
- * is contained here. The dashboard loads it with `import()` to keep Excalidraw
- * out of its bundle.
+ * Todo lo que la app necesita de Excalidraw pasa por este archivo, de modo que una
+ * futura actualización (la próxima versión renombra excalidrawAPI → onExcalidrawAPI,
+ * exportTo* → exportScene, scrollToContent → setViewport, y agrega onThemeChange)
+ * queda contenida aquí. El dashboard lo carga con `import()` para mantener Excalidraw
+ * fuera de su bundle.
  */
 import "@excalidraw/excalidraw/index.css";
 
@@ -38,7 +38,7 @@ import { binaryFilesMap, pickPersistedAppState } from "@/lib/excalidraw/scene-ut
 
 export { CaptureUpdateAction, Excalidraw, MainMenu, useHandleLibrary, WelcomeScreen };
 
-/** Order-sensitive hash of element versions (replaces the deprecated getSceneVersion). */
+/** Hash sensible al orden de las versiones de los elementos (reemplaza al obsoleto getSceneVersion). */
 export function sceneHash(elements: readonly ExcalidrawElement[]): number {
   return hashElementsVersion(elements);
 }
@@ -55,15 +55,15 @@ interface InitialDataInput {
 }
 
 /**
- * Stored board → Excalidraw initialData (restore() migrates/repairs old data).
- * The library is not included: useHandleLibrary loads it through its adapter.
+ * Tablero guardado → initialData de Excalidraw (restore() migra/repara datos antiguos).
+ * La biblioteca no se incluye: useHandleLibrary la carga mediante su adapter.
  */
 export function buildInitialData({ scene, files, device, theme }: InitialDataInput): ExcalidrawInitialDataState {
   const viewport = scene.viewport;
   const appState: Partial<AppState> = {
     ...scene.appState,
     theme,
-    // Per-device preference; restore() drops penDetected unless penMode is on.
+    // Preferencia por dispositivo; restore() descarta penDetected salvo que penMode esté activo.
     penMode: device.penMode,
     penDetected: device.penDetected,
   };
@@ -82,12 +82,12 @@ export function buildInitialData({ scene, files, device, theme }: InitialDataInp
     elements: restored.elements,
     appState: restored.appState,
     files: binaryFilesMap(files),
-    // No saved viewport (new/imported board): fit the content.
+    // Sin viewport guardado (tablero nuevo/importado): ajusta al contenido.
     scrollToContent: !viewport && restored.elements.length > 0,
   };
 }
 
-/** Small PNG for the dashboard, always in light mode (dark UI applies a CSS filter). */
+/** PNG pequeño para el dashboard, siempre en modo claro (la UI oscura aplica un filtro CSS). */
 export async function renderThumbnail(
   elements: readonly ExcalidrawElement[],
   appState: PersistedAppState,
@@ -111,7 +111,7 @@ export async function renderThumbnail(
 
 export type ImageFormat = "png" | "svg";
 
-/** Full-size PNG/SVG export with the scene embedded (re-importable as a board). */
+/** Exportación PNG/SVG a tamaño completo con la escena incrustada (reimportable como tablero). */
 export async function exportImage(
   format: ImageFormat,
   elements: readonly ExcalidrawElement[],
@@ -144,7 +144,7 @@ export type ParsedImport =
     }
   | { kind: "library"; libraryItems: LibraryItems };
 
-/** .excalidraw / .json / PNG or SVG with an embedded scene / .excalidrawlib. */
+/** .excalidraw / .json / PNG o SVG con escena incrustada / .excalidrawlib. */
 export async function parseImport(blob: Blob): Promise<ParsedImport> {
   const result = await loadSceneOrLibraryFromBlob(blob, null, null);
   if (result.type === "application/vnd.excalidrawlib+json") {
@@ -163,7 +163,7 @@ export async function parseImport(blob: Blob): Promise<ParsedImport> {
   };
 }
 
-/** Merge imported library items into the current ones (by id, existing wins). */
+/** Fusiona los elementos de biblioteca importados con los actuales (por id; prevalece el existente). */
 export function mergeLibraryItems(current: LibraryItems, incoming: LibraryItems): LibraryItems {
   const ids = new Set(current.map((item) => item.id));
   return [...current, ...restoreLibraryItems(incoming, "unpublished").filter((item) => !ids.has(item.id))];

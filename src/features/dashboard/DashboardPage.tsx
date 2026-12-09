@@ -40,7 +40,7 @@ export function DashboardPage() {
   const create = useCallback(async () => {
     const isFirst = !hasBoards;
     const board = await createBoard({ folderId: targetFolder });
-    // Data only lives in this browser: ask it not to evict us (no prompt in Chrome/Safari).
+    // Los datos solo viven en este navegador: pedirle que no los desaloje (sin aviso en Chrome/Safari).
     if (isFirst) void requestPersistentStorage();
     navigate(`/b/${board.id}`);
   }, [hasBoards, navigate, targetFolder]);

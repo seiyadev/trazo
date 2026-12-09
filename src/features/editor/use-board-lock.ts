@@ -5,11 +5,11 @@ import { BoardLock } from "@/lib/excalidraw/board-lock";
 export type LockState = "acquiring" | "owner" | "readonly";
 
 /**
- * Owner/read-only state for one board. `generation` changes whenever the
- * editor must remount with fresh data (took over, or lost to another tab).
+ * Estado de propietario/solo lectura de un tablero. `generation` cambia cada vez
+ * que el editor debe remontarse con datos nuevos (tomó el control, o lo perdió a favor de otra pestaña).
  */
 export function useBoardLock(boardId: string) {
-  // Keyed by board: a new boardId reads as "acquiring" without a reset effect.
+  // Indexado por tablero: un boardId nuevo se lee como "adquiriendo" sin un efecto de reinicio.
   const [lockState, setLockState] = useState<{ boardId: string; state: LockState }>({
     boardId,
     state: "acquiring",

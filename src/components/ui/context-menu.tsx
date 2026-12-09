@@ -18,8 +18,8 @@ import {
   menuSubTriggerClass,
 } from "@/components/ui/menu-styles";
 
-// DESIGN.md: never attach a ContextMenu to cards or list headers (collides
-// with the touch long-press drag).
+// DESIGN.md: nunca asociar un ContextMenu a tarjetas ni encabezados de lista
+// (choca con el arrastre por pulsación larga en touch).
 
 function ContextMenu(props: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;

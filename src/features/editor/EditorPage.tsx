@@ -20,7 +20,7 @@ function EditorLoading() {
   );
 }
 
-/** Route `/b/:boardId` (lazy chunk with Excalidraw). */
+/** Ruta `/b/:boardId` (chunk lazy con Excalidraw). */
 export function EditorPage() {
   const { boardId = "" } = useParams();
   const board = useLiveQuery(async () => (await db.boards.get(boardId)) ?? null, [boardId]);

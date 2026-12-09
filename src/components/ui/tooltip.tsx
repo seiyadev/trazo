@@ -4,7 +4,7 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { cn } from "@/lib/cn";
 import { useFloatingLayer } from "@/components/ui/layer";
 
-/** Mount once near the root: every `Tooltip` needs a provider above it. */
+/** Montar una vez cerca de la raíz: cada `Tooltip` necesita un provider por encima. */
 function TooltipProvider({
   delayDuration = 300,
   ...props
@@ -67,12 +67,12 @@ function TooltipContent({
 
 type SimpleTooltipProps = {
   content: React.ReactNode;
-  /** A single focusable element (rendered via `asChild`). */
+  /** Un único elemento enfocable (renderizado vía `asChild`). */
   children: React.ReactElement;
   side?: React.ComponentProps<typeof TooltipPrimitive.Content>["side"];
 };
 
-/** One-liner tooltip: `<SimpleTooltip content="Archive"><Button …/></SimpleTooltip>`. */
+/** Tooltip en una línea: `<SimpleTooltip content="Archive"><Button …/></SimpleTooltip>`. */
 function SimpleTooltip({ content, children, side = "top" }: SimpleTooltipProps) {
   return (
     <Tooltip>
