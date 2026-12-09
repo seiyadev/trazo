@@ -63,7 +63,8 @@ export function buildInitialData({ scene, files, device, theme }: InitialDataInp
   const appState: Partial<AppState> = {
     ...scene.appState,
     theme,
-    // Preferencia por dispositivo; restore() descarta penDetected salvo que penMode esté activo.
+    // Preferencia por dispositivo. restore() descarta penDetected salvo que penMode esté activo
+    // (aquí y otra vez al montar, index.js:25262): BoardEditor lo repone con reconcilePenFlags.
     penMode: device.penMode,
     penDetected: device.penDetected,
   };

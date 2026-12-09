@@ -24,10 +24,14 @@ export function createEditorCommands(api: ExcalidrawImperativeAPI) {
       if (current !== "custom" && current !== "image") toolBeforeEraser = current;
       api.setActiveTool({ type: "eraser" });
     },
-    /** En modo lápiz los dedos hacen pan/zoom y solo el lápiz dibuja. */
+    /**
+     * En modo lápiz los dedos hacen pan/zoom y solo el lápiz dibuja. Marca
+     * penDetected como App.togglePenMode de Excalidraw (index.js:25743): así se
+     * muestra su botón de modo lápiz y el siguiente toque no lo reactiva solo.
+     */
     togglePenMode(): boolean {
       const next = !api.getAppState().penMode;
-      api.updateScene({ appState: { penMode: next } });
+      api.updateScene({ appState: { penMode: next, penDetected: true } });
       return next;
     },
   };

@@ -71,3 +71,75 @@ export async function backToDashboard(page: Page) {
 
 export const card = (page: Page, title: string | RegExp) =>
   page.getByTestId("board-card").filter({ has: page.getByRole("heading", { name: title }) });
+
+/** Lee un registro cualquiera de IndexedDB tal como quedó guardado. */
+async function readRecord<T>(page: Page, store: string, key: string): Promise<T | undefined> {
+  return page.evaluate(
+    async ({ store, key }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("trazo");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const value = await new Promise<unknown>((resolve, reject) => {
+        const request = db.transaction(store).objectStore(store).get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      db.close();
+      return value as T | undefined;
+    },
+    { store, key },
+  );
+}
+
+export interface StoredDeviceSettings {
+  penMode: boolean;
+  penDetected: boolean;
+  oneFingerPan?: boolean;
+  penHoverPreview?: boolean;
+}
+
+export async function readDeviceSettings(page: Page): Promise<StoredDeviceSettings | undefined> {
+  const record = await readRecord<{ value: StoredDeviceSettings }>(page, "meta", "settings");
+  return record?.value;
+}
+
+export interface StoredViewport {
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+}
+
+export interface StoredElement {
+  type: string;
+  points: number;
+  pressures: number;
+  simulatePressure?: boolean;
+}
+
+interface RawScene {
+  viewport: StoredViewport | null;
+  elements: { type: string; points?: unknown[]; pressures?: unknown[]; simulatePressure?: boolean }[];
+}
+
+/** Guarda ya (Cmd/Ctrl+S) y lee el viewport persistido. */
+export async function saveAndReadViewport(page: Page, boardId: string): Promise<StoredViewport | null> {
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  return (await readRecord<RawScene>(page, "scenes", boardId))?.viewport ?? null;
+}
+
+export async function readElements(page: Page, boardId: string): Promise<StoredElement[]> {
+  const scene = await readRecord<RawScene>(page, "scenes", boardId);
+  return (scene?.elements ?? []).map((element) => ({
+    type: element.type,
+    points: element.points?.length ?? 0,
+    pressures: element.pressures?.length ?? 0,
+    simulatePressure: element.simulatePressure,
+  }));
+}
+
+export async function openMainMenu(page: Page) {
+  await page.getByTestId("main-menu-trigger").click();
+}

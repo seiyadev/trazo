@@ -9,7 +9,7 @@ import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
 import type { EditorData } from "@/features/editor/load-editor-data";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
 import { loadLibraryItems, saveLibraryItems, updateDeviceSettings } from "@/lib/db/meta";
-import type { Board, DeviceSettings } from "@/lib/db/types";
+import type { Board } from "@/lib/db/types";
 import {
   Excalidraw,
   MainMenu,
@@ -29,6 +29,7 @@ import type {
   LibraryItems,
   OrderedExcalidrawElement,
 } from "@/lib/excalidraw/types";
+import { type PenFlags, reconcilePenFlags } from "@/lib/pen/pen-flags";
 import { useTheme } from "@/lib/theme";
 
 const LIBRARY_ADAPTER = {
@@ -77,7 +78,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const [renameOpen, setRenameOpen] = useState(false);
   const [penMode, setPenMode] = useState(data.device.penMode);
   const controllerRef = useRef<SaveController | null>(null);
-  const deviceRef = useRef<DeviceSettings>(data.device);
+  const penFlagsRef = useRef<PenFlags>(data.device);
 
   useCanvasViewport();
   useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY_ADAPTER });
@@ -150,14 +151,17 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
       if (appState.theme !== themeState.resolved) themeState.setMode(appState.theme);
 
       // El modo lápiz es una preferencia del dispositivo (Excalidraw no la persiste).
-      const device = deviceRef.current;
-      if (appState.penMode !== device.penMode || appState.penDetected !== device.penDetected) {
-        deviceRef.current = { ...device, penMode: appState.penMode, penDetected: appState.penDetected };
-        setPenMode(appState.penMode);
-        void updateDeviceSettings(deviceRef.current);
+      const { persist, restoreDetected } = reconcilePenFlags(penFlagsRef.current, appState);
+      if (restoreDetected) {
+        queueMicrotask(() => apiRef.current?.updateScene({ appState: { penDetected: true } }));
+      }
+      if (persist) {
+        penFlagsRef.current = persist;
+        setPenMode(persist.penMode);
+        if (!readOnly) void updateDeviceSettings(persist);
       }
     },
-    [],
+    [readOnly],
   );
 
   const goHome = useCallback(() => navigate("/"), [navigate]);
