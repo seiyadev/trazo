@@ -11,10 +11,16 @@ export async function setMeta<K extends MetaKey>(key: K, value: MetaValues[K]): 
   await db.meta.put({ key, value });
 }
 
-const DEFAULT_SETTINGS: DeviceSettings = { penMode: false, penDetected: false };
+export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
+  penMode: false,
+  penDetected: false,
+  oneFingerPan: true,
+  penHoverPreview: true,
+};
 
+/** Mezcla con los valores por defecto: los campos nuevos no necesitan migración. */
 export async function getDeviceSettings(): Promise<DeviceSettings> {
-  return { ...DEFAULT_SETTINGS, ...(await getMeta("settings")) };
+  return { ...DEFAULT_DEVICE_SETTINGS, ...(await getMeta("settings")) };
 }
 
 export async function updateDeviceSettings(patch: Partial<DeviceSettings>): Promise<void> {

@@ -99,6 +99,10 @@ export interface Tag {
 export interface DeviceSettings {
   penMode: boolean;
   penDetected: boolean;
+  /** En modo lápiz, un dedo desplaza el lienzo (dos dedos siempre hacen zoom). */
+  oneFingerPan: boolean;
+  /** Círculo con el tamaño del trazo bajo el lápiz cuando se acerca sin tocar. */
+  penHoverPreview: boolean;
 }
 
 export interface MetaValues {

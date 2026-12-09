@@ -152,7 +152,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
       // El modo lápiz es una preferencia del dispositivo (Excalidraw no la persiste).
       const device = deviceRef.current;
       if (appState.penMode !== device.penMode || appState.penDetected !== device.penDetected) {
-        deviceRef.current = { penMode: appState.penMode, penDetected: appState.penDetected };
+        deviceRef.current = { ...device, penMode: appState.penMode, penDetected: appState.penDetected };
         setPenMode(appState.penMode);
         void updateDeviceSettings(deviceRef.current);
       }
