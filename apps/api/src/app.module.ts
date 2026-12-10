@@ -16,8 +16,8 @@ import { FilesController } from "./files/files.controller.js";
 import { RoomHub } from "./rooms/room-hub.js";
 import { PublicRoomsController, RoomsController } from "./rooms/rooms.controller.js";
 import { RoomsService } from "./rooms/rooms.service.js";
-import { SyncPokes } from "./rooms/sync-pokes.js";
-import { WsGateway } from "./rooms/ws-gateway.js";
+import { RoomsGateway } from "./rooms/rooms.gateway.js";
+import { SyncGateway } from "./rooms/sync.gateway.js";
 import { PublicShareController, ShareController } from "./share/share.controller.js";
 import { ShareService } from "./share/share.service.js";
 import { FilesService } from "./files/files.service.js";
@@ -93,8 +93,8 @@ export class AppModule {
         ShareService,
         RoomHub,
         RoomsService,
-        SyncPokes,
-        WsGateway,
+        RoomsGateway,
+        SyncGateway,
         MaintenanceService,
       ],
       exports: [ENV, DATABASE, AUTH, SessionGuard],

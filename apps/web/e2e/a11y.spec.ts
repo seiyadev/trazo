@@ -8,16 +8,36 @@ const FIXTURE = new URL("./fixtures/sample.excalidraw", import.meta.url).pathnam
 /** La UI interna de Excalidraw (toolbar, menús, canvas) es de upstream: se audita solo lo nuestro. */
 const EXCALIDRAW_UI = [".excalidraw .App-menu", ".excalidraw .layer-ui__wrapper__footer", ".excalidraw canvas"];
 
+/**
+ * Cada prueba es un contexto nuevo: el service worker se instala y avisa "Listo para usar sin
+ * conexión" en cualquier momento, también a media auditoría. Se espera ese aviso y se cierra antes.
+ */
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await expect(page.locator('[data-slot="toast"]')).not.toHaveCount(0);
+  await closeToasts(page);
+});
+
 async function dashboardWithBoard(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByTestId("import-input").setInputFiles(FIXTURE);
   await expect(card(page, "sample")).toBeVisible();
-  // El toast de la importación entra y sale con animación (sale solo a los 5 s, quizá a media
-  // auditoría): se cierra y se espera a que se vaya para que axe no mida un texto semitransparente.
-  const toast = page.locator('[data-slot="toast"]').first();
-  await expect(toast).toBeVisible();
-  await toast.locator('[data-slot="toast-close"]').click();
-  await expect(page.locator('[data-slot="toast"]')).toHaveCount(0);
+  await closeToasts(page);
+}
+
+/**
+ * Los toasts entran y salen con animación (y se van solos a los 5 s, quizá a media auditoría): se
+ * cierran todos y se espera a que no quede ninguno para que axe no mida un texto semitransparente.
+ */
+async function closeToasts(page: import("@playwright/test").Page) {
+  const toasts = page.locator('[data-slot="toast"]');
+  await expect(async () => {
+    if ((await toasts.count()) > 0) await toasts.first().locator('[data-slot="toast-close"]').click({ timeout: 1000 });
+    await expect(toasts).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 test("dashboard with an active folder and tag filter", async ({ page }) => {

@@ -85,7 +85,7 @@ test("shared board links: the viewer route is the app, the API answers a JSON 40
   expect(await api.json()).toEqual({ code: "not_found" });
 });
 
-test("live rooms: the room route is the app and the websocket upgrades through Caddy", async ({ page, request }) => {
+test("live rooms: the room route is the app and socket.io upgrades through Caddy", async ({ page, request }) => {
   const route = await request.get("/r/some-room");
   expect(route.ok()).toBe(true);
   expect(route.headers()["content-type"]).toMatch(/text\/html/);
@@ -94,16 +94,24 @@ test("live rooms: the room route is the app and the websocket upgrades through C
   expect(await api.json()).toEqual({ code: "not_found" });
 
   await page.goto("/");
-  // Sin sesión el canal de sync responde con un cierre propio: el upgrade llegó a la API.
-  const closeCode = await page.evaluate(
+  // Handshake de socket.io a mano: abre engine.io y pide el espacio del sync sin sesión. Que
+  // responda el rechazo de la API prueba que el upgrade pasó por Caddy hasta socket.io.
+  const frames = await page.evaluate(
     () =>
-      new Promise<number>((resolve) => {
-        const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws`);
-        socket.onopen = () => socket.send(JSON.stringify({ type: "sync" }));
-        socket.onclose = (event) => resolve(event.code);
+      new Promise<string[]>((resolve) => {
+        const received: string[] = [];
+        const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws/?EIO=4&transport=websocket`);
+        socket.onmessage = (event) => {
+          received.push(String(event.data));
+          if (received.length === 1) return socket.send("40/sync,");
+          socket.close();
+          resolve(received);
+        };
+        socket.onclose = () => resolve(received);
       }),
   );
-  expect(closeCode).toBe(4401);
+  expect(frames[0]).toMatch(/^0\{"sid":/);
+  expect(frames[1]).toBe('44/sync,{"message":"unauthorized"}');
 });
 
 test("the local S3 lets the app origin download with signed URLs (CORS)", async ({ request }) => {

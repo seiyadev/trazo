@@ -1,10 +1,11 @@
 import { compareElementOrder, elementWins, type Peer, type ServerMessage, type SyncElement } from "@trazo/shared";
 
-/** Una conexión dentro de la sala (el websocket queda detrás, así la sala se prueba sin red). */
+/** Una conexión dentro de la sala (el socket queda detrás, así la sala se prueba sin red). */
 export interface RoomMember {
   readonly peer: Peer;
   send(message: ServerMessage): void;
-  close(code: number): void;
+  /** Corta la conexión sin reintento (la sala terminó). */
+  close(): void;
 }
 
 export interface RoomInfo {

@@ -1,4 +1,4 @@
-import { type Peer, ROOM_MAX_ELEMENTS_PER_MESSAGE, ROOM_POINTER_INTERVAL_MS, type ServerMessage, WS_CLOSE } from "@trazo/shared";
+import { type Peer, ROOM_MAX_ELEMENTS_PER_MESSAGE, ROOM_NAMESPACE, ROOM_POINTER_INTERVAL_MS, ROOM_SCENE_INTERVAL_MS, type ServerMessage, SYNC_NAMESPACE, toSocketEvent } from "@trazo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { enUS } from "@/i18n/messages/en-US";
@@ -8,31 +8,77 @@ import { COLLABORATOR_COLORS, guestIdentity } from "@/lib/room/identity";
 import { FILE_MAX_ATTEMPTS, FILE_RETRY_MS, RoomFiles } from "@/lib/room/room-files";
 import { type RoomHandlers, RoomSession } from "@/lib/room/room-session";
 import { chunkElements, SceneTracker } from "@/lib/room/scene-tracker";
-import { ReconnectingSocket, type SocketLike, socketUrl } from "@/lib/room/socket";
+import { onServerMessage, type RealtimeSocket, SERVER_DISCONNECT } from "@/lib/room/socket";
 import { openPokeChannel } from "@/lib/sync/poke";
 
-class FakeSocket implements SocketLike {
-  readyState = 0;
-  sent: unknown[] = [];
-  onopen: SocketLike["onopen"] = null;
-  onmessage: SocketLike["onmessage"] = null;
-  onclose: SocketLike["onclose"] = null;
-  send(data: string) {
-    this.sent.push(JSON.parse(data));
+type Listener = (...args: never[]) => void;
+
+/** socket.io falso: guarda lo emitido y deja simular conexión, mensajes y cortes. */
+class FakeSocket implements RealtimeSocket {
+  connected = false;
+  active = true;
+  emitted: [string, unknown][] = [];
+  readonly volatile = {
+    emit: (event: string, payload: unknown) => {
+      if (this.connected) this.emitted.push([event, payload]);
+    },
+  };
+  private readonly listeners = new Map<string, Listener[]>();
+  private readonly anyListeners: ((event: string, payload: unknown) => void)[] = [];
+
+  readonly namespace: string;
+  readonly auth?: Record<string, unknown>;
+
+  constructor(namespace: string, auth?: Record<string, unknown>) {
+    this.namespace = namespace;
+    this.auth = auth;
   }
-  close() {
-    this.readyState = 3;
+
+  on(event: string, listener: Listener) {
+    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
+    return this;
   }
-  open() {
-    this.readyState = 1;
-    this.onopen?.({});
+  onAny(listener: (event: string, payload: unknown) => void) {
+    this.anyListeners.push(listener);
+    return this;
   }
-  receive(message: ServerMessage | string) {
-    this.onmessage?.({ data: typeof message === "string" ? message : JSON.stringify(message) });
+  emit(event: string, payload: unknown) {
+    this.emitted.push([event, payload]);
+    return this;
   }
-  drop(code = 1006) {
-    this.readyState = 3;
-    this.onclose?.({ code });
+  disconnect() {
+    const wasConnected = this.connected;
+    this.active = false;
+    this.connected = false;
+    if (wasConnected) this.fire("disconnect", "io client disconnect");
+    return this;
+  }
+  connect() {
+    this.connected = true;
+    this.fire("connect");
+  }
+  receive(message: ServerMessage) {
+    this.receiveRaw(...toSocketEvent(message));
+  }
+  receiveRaw(event: string, payload: unknown) {
+    for (const listener of this.anyListeners) listener(event, payload);
+  }
+  /** Corte: por la red ("transport close") o del servidor (`SERVER_DISCONNECT`). */
+  drop(reason = "transport close") {
+    this.connected = false;
+    if (reason === SERVER_DISCONNECT) this.active = false;
+    this.fire("disconnect", reason);
+  }
+  /** El servidor rechazó el handshake (`active` queda en false) o la red falló (sigue activo). */
+  fail(message: string, active: boolean) {
+    this.active = active;
+    this.fire("connect_error", new Error(message));
+  }
+  sentOf(event: string) {
+    return this.emitted.filter(([name]) => name === event).map(([, payload]) => payload);
+  }
+  private fire(event: string, ...args: unknown[]) {
+    for (const listener of this.listeners.get(event) ?? []) (listener as (...values: unknown[]) => void)(...args);
   }
 }
 
@@ -40,8 +86,8 @@ function socketFactory() {
   const sockets: FakeSocket[] = [];
   return {
     sockets,
-    create: () => {
-      const socket = new FakeSocket();
+    create: (namespace: string, auth?: Record<string, unknown>) => {
+      const socket = new FakeSocket(namespace, auth);
       sockets.push(socket);
       return socket;
     },
@@ -62,53 +108,15 @@ const el = (id: string, version: number, extra: Record<string, unknown> = {}) =>
 const peer = (id: string): Peer => ({ id, name: id, color: { background: "#fff", stroke: "#000" }, isOwner: false });
 
 describe("socket", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it("builds the ws url from the page origin", () => {
-    expect(socketUrl({ protocol: "https:", host: "trazo.seiyadev.com" })).toBe("wss://trazo.seiyadev.com/ws");
-    expect(socketUrl({ protocol: "http:", host: "localhost:8080" })).toBe("ws://localhost:8080/ws");
-  });
-
-  it("says hello on every connection and reconnects with growing waits", () => {
-    const factory = socketFactory();
-    const connection = vi.fn();
-    const socket = new ReconnectingSocket({ url: "ws://x/ws", hello: () => ({ type: "sync" }), onMessage: () => {}, onConnection: connection, createSocket: factory.create });
-    factory.last().open();
-    expect(factory.last().sent).toEqual([{ type: "sync" }]);
-    expect(socket.send({ type: "sync" })).toBe(true);
-
-    factory.last().drop();
-    expect(connection).toHaveBeenLastCalledWith(false);
-    expect(socket.send({ type: "sync" })).toBe(false);
-    vi.advanceTimersByTime(999);
-    expect(factory.sockets).toHaveLength(1);
-    vi.advanceTimersByTime(1);
-    expect(factory.sockets).toHaveLength(2);
-    factory.last().drop();
-    vi.advanceTimersByTime(1999);
-    expect(factory.sockets).toHaveLength(2);
-    vi.advanceTimersByTime(1);
-    expect(factory.sockets).toHaveLength(3);
-    socket.stop();
-    factory.last().drop();
-    vi.advanceTimersByTime(60_000);
-    expect(factory.sockets).toHaveLength(3);
-  });
-
-  it("stops on a final close code and ignores invalid messages", () => {
-    const factory = socketFactory();
-    const final = vi.fn();
-    const onMessage = vi.fn();
-    new ReconnectingSocket({ url: "ws://x/ws", hello: () => ({ type: "sync" }), onMessage, onFinalClose: final, createSocket: factory.create });
-    factory.last().open();
-    factory.last().receive("nope");
-    factory.last().receive(JSON.stringify({ type: "unknown" }));
-    expect(onMessage).not.toHaveBeenCalled();
-    factory.last().drop(WS_CLOSE.notFound);
-    expect(final).toHaveBeenCalledWith(WS_CLOSE.notFound);
-    vi.advanceTimersByTime(60_000);
-    expect(factory.sockets).toHaveLength(1);
+  it("passes on valid server messages only", () => {
+    const socket = new FakeSocket("/rooms");
+    const listener = vi.fn();
+    onServerMessage(socket, listener);
+    socket.receiveRaw("peers", { peers: [peer("a")] });
+    socket.receiveRaw("peers", "nope");
+    socket.receiveRaw("unknown", {});
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledWith({ type: "peers", peers: [peer("a")] });
   });
 });
 
@@ -145,11 +153,11 @@ describe("room session", () => {
       onPeers: vi.fn(),
       onPointer: vi.fn(),
       onConnection: vi.fn(),
+      onSent: vi.fn(),
       onEnd: vi.fn(),
     } satisfies RoomHandlers;
     let now = 1000;
     const session = new RoomSession({
-      url: "ws://x/ws",
       roomId: "r1",
       token: "t",
       identity: { name: "Nutria azul", color: { background: "#a5d8ff", stroke: "#1971c2" } },
@@ -157,72 +165,108 @@ describe("room session", () => {
       createSocket: factory.create,
       now: () => now,
     });
-    factory.last().open();
+    const socket = factory.last();
+    socket.connect();
     const snapshot: ServerMessage = { type: "snapshot", title: "T", appState: {}, elements: [el("1", 1)], you: peer("me"), peers: [] };
-    return { factory, handlers, session, snapshot, advance: (ms: number) => (now += ms) };
+    return { socket, handlers, session, snapshot, advance: (ms: number) => (now += ms) };
   }
 
-  it("joins with the token and identity", () => {
-    const { factory } = setup();
-    expect(factory.last().sent[0]).toEqual({
-      type: "join",
-      roomId: "r1",
-      token: "t",
-      name: "Nutria azul",
-      color: { background: "#a5d8ff", stroke: "#1971c2" },
-    });
+  it("joins with the token and identity in the handshake", () => {
+    const { socket } = setup();
+    expect(socket.namespace).toBe(ROOM_NAMESPACE);
+    expect(socket.auth).toEqual({ roomId: "r1", token: "t", name: "Nutria azul", color: { background: "#a5d8ff", stroke: "#1971c2" } });
   });
 
   it("does not echo what it received and resends local work after a reconnect", () => {
-    const { factory, handlers, session, snapshot } = setup();
-    factory.last().receive(snapshot);
+    const { socket, handlers, session, snapshot } = setup();
+    session.sendScene([el("1", 5)]);
+    expect(socket.sentOf("elements")).toEqual([]);
+
+    socket.receive(snapshot);
     expect(handlers.onSnapshot).toHaveBeenCalledOnce();
-    factory.last().receive({ type: "elements", elements: [el("2", 3)] });
+    socket.receive({ type: "elements", elements: [el("2", 3)] });
     expect(handlers.onElements).toHaveBeenCalledWith([el("2", 3)]);
 
-    expect(session.sendScene([el("1", 1), el("2", 3)])).toEqual([]);
-    expect(session.sendScene([el("1", 2), el("2", 3)]).map((e) => e.id)).toEqual(["1"]);
-    expect(factory.last().sent.at(-1)).toEqual({ type: "elements", elements: [el("1", 2)] });
+    session.sendScene([el("1", 1), el("2", 3)]);
+    expect(socket.sentOf("elements")).toEqual([]);
+    session.sendScene([el("1", 2), el("2", 3)]);
+    expect(socket.sentOf("elements")).toEqual([{ elements: [el("1", 2)] }]);
+    expect(handlers.onSent).toHaveBeenLastCalledWith([el("1", 2)]);
 
     // Sin conexión nada cuenta como enviado; el snapshot al volver dice qué falta.
-    factory.last().drop();
-    expect(session.sendScene([el("1", 3)])).toEqual([]);
-    vi.advanceTimersByTime(1000);
-    factory.last().open();
-    factory.last().receive({ ...snapshot, elements: [el("1", 2)] } as ServerMessage);
-    expect(session.sendScene([el("1", 3)]).map((e) => e.version)).toEqual([3]);
+    socket.drop();
+    expect(handlers.onConnection).toHaveBeenLastCalledWith(false);
+    session.sendScene([el("1", 3)]);
+    vi.advanceTimersByTime(ROOM_SCENE_INTERVAL_MS);
+    expect(socket.sentOf("elements")).toHaveLength(1);
+    socket.connect();
+    socket.receive({ ...snapshot, elements: [el("1", 2)] } as ServerMessage);
+    session.sendScene([el("1", 3)]);
+    expect(socket.sentOf("elements").at(-1)).toEqual({ elements: [el("1", 3)] });
   });
 
-  it("throttles pointer moves but never clicks", () => {
-    const { factory, session, advance } = setup();
+  it("sends scene changes at most once per interval, always the latest", () => {
+    const { socket, handlers, session, snapshot } = setup();
+    socket.receive(snapshot);
+    session.sendScene([el("1", 2)]);
+    session.sendScene([el("1", 3)]);
+    session.sendScene([el("1", 4), el("5", 1)]);
+    expect(socket.sentOf("elements")).toHaveLength(1);
+    vi.advanceTimersByTime(ROOM_SCENE_INTERVAL_MS - 1);
+    expect(socket.sentOf("elements")).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(socket.sentOf("elements").at(-1)).toEqual({ elements: [el("1", 4), el("5", 1)] });
+    expect(handlers.onSent).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(ROOM_SCENE_INTERVAL_MS * 3);
+    expect(socket.sentOf("elements")).toHaveLength(2);
+  });
+
+  it("throttles pointer moves but never clicks, and only once in the room", () => {
+    const { socket, session, snapshot, advance } = setup();
     const pointer = { x: 1, y: 2, tool: "pointer" as const };
+    session.sendPointer(pointer, "down");
+    socket.receive(snapshot);
     session.sendPointer(pointer, "up");
     session.sendPointer(pointer, "up");
     session.sendPointer(pointer, "down");
     advance(ROOM_POINTER_INTERVAL_MS);
     session.sendPointer(pointer, "up");
-    expect(factory.last().sent.filter((m) => (m as { type: string }).type === "pointer")).toHaveLength(3);
+    expect(socket.sentOf("pointer")).toHaveLength(3);
   });
 
   it("reports peers, pointers and how the room ended", () => {
-    const { factory, handlers, session } = setup();
-    factory.last().receive({ type: "peers", peers: [peer("a")] });
-    factory.last().receive({ type: "pointer", peerId: "a", pointer: { x: 1, y: 1, tool: "laser" }, button: "down" });
+    const { socket, handlers, session, snapshot } = setup();
+    socket.receive(snapshot);
+    socket.receive({ type: "peers", peers: [peer("a")] });
+    socket.receive({ type: "pointer", peerId: "a", pointer: { x: 1, y: 1, tool: "laser" }, button: "down" });
     expect(handlers.onPeers).toHaveBeenCalledWith([peer("a")]);
     expect(handlers.onPointer).toHaveBeenCalledWith("a", { x: 1, y: 1, tool: "laser" }, "down");
-    factory.last().receive({ type: "closed", reason: "revoked" });
-    expect(handlers.onEnd).toHaveBeenCalledWith("revoked");
-    expect(session.sendScene([el("9", 1)])).toEqual([]);
+    socket.receive({ type: "closed", reason: "full" });
+    expect(handlers.onEnd).toHaveBeenCalledWith("full");
+    expect(socket.active).toBe(false);
+    socket.drop(SERVER_DISCONNECT);
+    expect(handlers.onEnd).toHaveBeenCalledOnce();
+    session.sendScene([el("9", 1)]);
+    expect(socket.sentOf("elements")).toEqual([]);
   });
 
-  it.each([
-    [WS_CLOSE.full, "full"],
-    [WS_CLOSE.notFound, "not-found"],
-    [WS_CLOSE.closed, "revoked"],
-  ] as const)("maps close code %i to %s", (code, reason) => {
-    const { factory, handlers } = setup();
-    factory.last().drop(code);
-    expect(handlers.onEnd).toHaveBeenCalledWith(reason);
+  it("ends when the server refuses the handshake or cuts the connection, and waits out network errors", () => {
+    const refused = setup();
+    refused.socket.fail("not-found", false);
+    expect(refused.handlers.onEnd).toHaveBeenCalledWith("not-found");
+
+    const cut = setup();
+    cut.socket.drop(SERVER_DISCONNECT);
+    expect(cut.handlers.onEnd).toHaveBeenCalledWith("not-found");
+
+    const flaky = setup();
+    flaky.socket.fail("websocket error", true);
+    flaky.socket.drop();
+    expect(flaky.handlers.onConnection).toHaveBeenLastCalledWith(false);
+    expect(flaky.handlers.onEnd).not.toHaveBeenCalled();
+    flaky.session.stop();
+    expect(flaky.socket.active).toBe(false);
+    expect(flaky.handlers.onEnd).not.toHaveBeenCalled();
   });
 });
 
@@ -298,28 +342,24 @@ describe("room files", () => {
 });
 
 describe("sync poke channel", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:8080" } });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
 
   it("asks for one pull per burst of pokes", () => {
     const factory = socketFactory();
     const onPoke = vi.fn();
     const close = openPokeChannel(onPoke, factory.create);
-    factory.last().open();
-    expect(factory.last().sent).toEqual([{ type: "sync" }]);
-    factory.last().receive({ type: "poke", rev: 1 });
-    factory.last().receive({ type: "poke", rev: 2 });
+    const socket = factory.last();
+    expect(socket.namespace).toBe(SYNC_NAMESPACE);
+    socket.connect();
+    socket.receive({ type: "poke", rev: 1 });
+    socket.receive({ type: "poke", rev: 2 });
     vi.advanceTimersByTime(300);
     expect(onPoke).toHaveBeenCalledOnce();
-    factory.last().receive({ type: "poke", rev: 3 });
+    socket.receive({ type: "poke", rev: 3 });
     close();
     vi.advanceTimersByTime(300);
     expect(onPoke).toHaveBeenCalledOnce();
+    expect(socket.active).toBe(false);
   });
 });

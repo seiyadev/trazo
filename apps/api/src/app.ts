@@ -5,6 +5,7 @@ import { toNodeHandler } from "better-auth/node";
 import { Logger } from "nestjs-pino";
 import { AppModule, type AppDependencies } from "./app.module.js";
 import { jsonBody, requireAppOrigin } from "./http/middleware.js";
+import { SocketIoAdapter } from "./rooms/socket-io.adapter.js";
 
 /** Holgado para un push de sincronización (la web parte los suyos en lotes de ≤ 5 MB). */
 export const JSON_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
@@ -28,6 +29,7 @@ export async function createApp(deps: AppDependencies): Promise<NestExpressAppli
   app.use(`/${API_PREFIX}`, requireAppOrigin(deps.env.APP_ORIGIN));
   app.use(jsonBody(JSON_BODY_LIMIT_BYTES));
   app.setGlobalPrefix(API_PREFIX);
+  app.useWebSocketAdapter(new SocketIoAdapter(app, deps.env.APP_ORIGIN));
   // Coolify y Docker paran el contenedor con SIGTERM: cerrar ordenadamente las conexiones.
   app.enableShutdownHooks();
   return app;

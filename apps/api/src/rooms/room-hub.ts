@@ -1,12 +1,5 @@
-import { type BeforeApplicationShutdown, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import {
-  ROOM_MAX_PEERS,
-  ROOM_PERSIST_DELAY_MS,
-  ROOM_PERSIST_MAX_WAIT_MS,
-  type ServerMessage,
-  type SyncElement,
-  WS_CLOSE,
-} from "@trazo/shared";
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { ROOM_MAX_PEERS, ROOM_PERSIST_DELAY_MS, ROOM_PERSIST_MAX_WAIT_MS, type ServerMessage, type SyncElement } from "@trazo/shared";
 import { type SyncChange, SyncEvents } from "../sync/sync-events.js";
 import { SyncService } from "../sync/sync.service.js";
 import { LiveRoom, type RoomMember } from "./live-room.js";
@@ -29,11 +22,13 @@ interface PersistTimer {
  * entrar el primero, guarda con el mismo merge y `rev` que el sync, y descarga al salir el último.
  */
 @Injectable()
-export class RoomHub implements OnModuleInit, OnModuleDestroy, BeforeApplicationShutdown {
+export class RoomHub implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RoomHub.name);
   private readonly rooms = new Map<string, LiveRoom>();
   private readonly loading = new Map<string, Promise<LiveRoom | null>>();
   private readonly timers = new Map<string, PersistTimer>();
+  /** Guardados en curso: el apagado los espera antes de cerrar la base. */
+  private readonly saving = new Set<Promise<void>>();
   private stopListening: (() => void) | null = null;
 
   constructor(
@@ -49,9 +44,10 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy, BeforeApplication
     this.stopListening?.();
   }
 
-  /** Guarda lo pendiente mientras la base sigue abierta (se cierra en onApplicationShutdown). */
-  async beforeApplicationShutdown(): Promise<void> {
+  /** Guarda lo pendiente de todas las salas y espera los guardados en curso (apagado). */
+  async flushAll(): Promise<void> {
     await Promise.all([...this.rooms.values()].map((room) => this.flush(room)));
+    await Promise.all([...this.saving]);
   }
 
   live(roomId: string): LiveRoom | undefined {
@@ -77,12 +73,13 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy, BeforeApplication
 
   receiveElements(roomId: string, member: RoomMember, elements: SyncElement[]): void {
     const room = this.rooms.get(roomId);
-    if (!room) return;
+    if (!room?.members.has(member)) return;
     if (room.applyFromMember(member, elements).length) this.schedulePersist(room);
   }
 
   relay(roomId: string, from: RoomMember, message: ServerMessage): void {
-    this.rooms.get(roomId)?.broadcast(message, from);
+    const room = this.rooms.get(roomId);
+    if (room?.members.has(from)) room.broadcast(message, from);
   }
 
   /** Revocar o borrar el tablero: guarda lo pendiente, avisa y cierra todas las conexiones. */
@@ -91,7 +88,7 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy, BeforeApplication
     if (!room) return;
     await this.flush(room);
     room.broadcast({ type: "closed", reason });
-    for (const member of room.members) member.close(WS_CLOSE.closed);
+    for (const member of room.members) member.close();
     room.members.clear();
     this.forget(room);
   }
@@ -160,10 +157,15 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy, BeforeApplication
     this.timers.delete(roomId);
   }
 
-  private async flush(room: LiveRoom): Promise<void> {
+  private flush(room: LiveRoom): Promise<void> {
     this.clearTimer(room.id);
-    if (!room.hasPending()) return;
-    const batch = room.takePending();
+    if (!room.hasPending()) return Promise.resolve();
+    const saving = this.save(room, room.takePending()).finally(() => this.saving.delete(saving));
+    this.saving.add(saving);
+    return saving;
+  }
+
+  private async save(room: LiveRoom, batch: SyncElement[]): Promise<void> {
     try {
       await this.sync.applyRoomElements(room.info.ownerId, room.info.boardId, batch, room.id);
     } catch (error) {

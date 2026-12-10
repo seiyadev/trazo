@@ -2,34 +2,39 @@ import { z } from "zod";
 import { fragmentParam } from "../fragment.js";
 import { syncElementSchema } from "../sync/elements.js";
 
-/** Ruta del websocket (Caddy y Vite la pasan a la API). Sirve a las salas y al aviso de sync. */
+/** Ruta de socket.io (Caddy y Vite la pasan a la API). Sirve a las salas y al aviso de sync. */
 export const WS_PATH = "/ws";
-/** El token de la sala viaja en una cabecera en HTTP y en el mensaje `join` por websocket. */
+/** Espacios de socket.io: salas en vivo (dueño e invitados) y avisos del sync (con sesión). */
+export const ROOM_NAMESPACE = "/rooms";
+export const SYNC_NAMESPACE = "/sync";
+/** El token de la sala viaja en una cabecera en HTTP y en el `auth` del handshake de socket.io. */
 export const ROOM_TOKEN_HEADER = "x-room-token";
 export const ROOM_PATH = "/r/";
 const TOKEN_PARAM = "k";
 
-/** Tope por mensaje: una escena grande se manda en varios. */
+/** Tope por mensaje (`maxHttpBufferSize`): una escena grande se manda en varios. */
 export const WS_MAX_MESSAGE_BYTES = 1024 * 1024;
 /** Elementos por mensaje `elements` (el cliente parte los lotes). */
 export const ROOM_MAX_ELEMENTS_PER_MESSAGE = 500;
 export const ROOM_MAX_PEERS = 20;
 /** Cada cuánto como mucho un cliente manda su puntero. */
 export const ROOM_POINTER_INTERVAL_MS = 50;
+/** Cada cuánto como mucho un cliente manda cambios de la escena (un trazo cambia en cada cuadro). */
+export const ROOM_SCENE_INTERVAL_MS = 50;
 /** El servidor guarda los cambios de la sala con este retraso (y como mucho cada 5 s). */
 export const ROOM_PERSIST_DELAY_MS = 1000;
 export const ROOM_PERSIST_MAX_WAIT_MS = 5000;
 const NAME_MAX = 40;
 
-/** Códigos de cierre del websocket (rango privado 4000-4999). */
-export const WS_CLOSE = {
-  invalid: 4400,
-  unauthorized: 4401,
-  notFound: 4404,
-  full: 4409,
-  rateLimited: 4429,
-  closed: 4410,
+/** Por qué el servidor rechaza una conexión: el `message` del `connect_error` de socket.io. */
+export const WS_REJECT = {
+  invalid: "invalid",
+  unauthorized: "unauthorized",
+  notFound: "not-found",
 } as const;
+
+/** Cómo termina una sala para quien está dentro (mensaje `closed`). */
+export const ROOM_END_REASONS = ["revoked", "deleted", "not-found", "full"] as const;
 
 const colorSchema = z.object({ background: z.string().max(32), stroke: z.string().max(32) });
 
@@ -46,20 +51,24 @@ const pointerSchema = z.object({
   tool: z.enum(["pointer", "laser"]),
 });
 
-export const clientMessageSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("join"),
-    roomId: z.string().min(1).max(64),
-    token: z.string().min(1).max(128),
-    name: z.string().trim().min(1).max(NAME_MAX),
-    color: colorSchema,
-  }),
-  z.object({ type: z.literal("elements"), elements: z.array(syncElementSchema).max(ROOM_MAX_ELEMENTS_PER_MESSAGE) }),
-  z.object({ type: z.literal("pointer"), pointer: pointerSchema, button: z.enum(["up", "down"]) }),
-  /** Canal de avisos del sync: la sesión (cookie) dice de quién. */
-  z.object({ type: z.literal("sync") }),
-]);
+/** `auth` del handshake en ROOM_NAMESPACE: qué sala y cómo se llama el invitado. */
+export const roomAuthSchema = z.object({
+  roomId: z.string().min(1).max(64),
+  token: z.string().min(1).max(128),
+  name: z.string().trim().min(1).max(NAME_MAX),
+  color: colorSchema,
+});
 
+/** Eventos del cliente en ROOM_NAMESPACE: el nombre del evento es la clave. */
+export const roomClientEvents = {
+  elements: z.object({ elements: z.array(syncElementSchema).max(ROOM_MAX_ELEMENTS_PER_MESSAGE) }),
+  pointer: z.object({ pointer: pointerSchema, button: z.enum(["up", "down"]) }),
+};
+
+/**
+ * Mensajes del servidor. En el cable `type` es el nombre del evento de socket.io y el resto su
+ * contenido; dentro del código viajan juntos para validar y despachar con un solo esquema.
+ */
 export const serverMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("snapshot"),
@@ -72,7 +81,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("elements"), elements: z.array(syncElementSchema) }),
   z.object({ type: z.literal("peers"), peers: z.array(peerSchema) }),
   z.object({ type: z.literal("pointer"), peerId: z.string(), pointer: pointerSchema, button: z.enum(["up", "down"]) }),
-  z.object({ type: z.literal("closed"), reason: z.enum(["revoked", "deleted"]) }),
+  z.object({ type: z.literal("closed"), reason: z.enum(ROOM_END_REASONS) }),
   /** Hay cambios nuevos para esta cuenta: el líder del sync hace pull. */
   z.object({ type: z.literal("poke"), rev: z.number() }),
 ]);
@@ -83,7 +92,9 @@ export const roomLinkSchema = z.object({ id: z.string(), token: z.string(), crea
 export const boardRoomResponseSchema = z.object({ room: roomLinkSchema.nullable() });
 
 export type Peer = z.infer<typeof peerSchema>;
-export type ClientMessage = z.infer<typeof clientMessageSchema>;
+export type RoomAuth = z.infer<typeof roomAuthSchema>;
+export type RoomPointerMessage = z.infer<typeof roomClientEvents.pointer>;
+export type RoomEndReason = (typeof ROOM_END_REASONS)[number];
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 export type RoomLink = z.infer<typeof roomLinkSchema>;
 export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
@@ -96,4 +107,17 @@ export function roomUrl(origin: string, id: string, token: string): string {
 /** Token desde `location.hash` (`#k=…`), o null. */
 export function roomTokenFromFragment(hash: string): string | null {
   return fragmentParam(hash, TOKEN_PARAM);
+}
+
+/** Separa un mensaje en evento y contenido, como lo emite socket.io. */
+export function toSocketEvent(message: ServerMessage): [ServerMessage["type"], Record<string, unknown>] {
+  const { type, ...payload } = message;
+  return [type, payload];
+}
+
+/** Junta evento y contenido recibidos y los valida; null si no es un mensaje conocido. */
+export function fromSocketEvent(event: string, payload: unknown): ServerMessage | null {
+  const body = typeof payload === "object" && payload !== null ? payload : {};
+  const parsed = serverMessageSchema.safeParse({ ...body, type: event });
+  return parsed.success ? parsed.data : null;
 }

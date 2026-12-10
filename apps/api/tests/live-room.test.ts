@@ -5,13 +5,12 @@ import { element } from "./sync-fixtures.js";
 
 function member(id: string) {
   const inbox: ServerMessage[] = [];
-  const closed: number[] = [];
   const value: RoomMember = {
     peer: { id, name: id, color: { background: "#fff", stroke: "#000" }, isOwner: false },
     send: (message) => inbox.push(message),
-    close: (code) => closed.push(code),
+    close: () => {},
   };
-  return { member: value, inbox, closed };
+  return { member: value, inbox };
 }
 
 const info = { id: "r1", ownerId: "u1", boardId: "b1", title: "Plan", appState: {} };

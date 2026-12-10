@@ -1,35 +1,50 @@
-import type { ClientMessage, ServerMessage } from "@trazo/shared";
-import WebSocket from "ws";
+import { fromSocketEvent, type ServerMessage, WS_PATH } from "@trazo/shared";
+import { io, type Socket } from "socket.io-client";
 
-/** Cliente de prueba: junta los mensajes y deja esperar por tipo o por el cierre. */
+export interface TestSocketOptions {
+  namespace: string;
+  headers?: Record<string, string>;
+  auth?: Record<string, unknown>;
+}
+
+/** Cliente de prueba (socket.io sin reconexión): junta los mensajes y deja esperar por tipo. */
 export class TestSocket {
   readonly messages: ServerMessage[] = [];
-  readonly closed: Promise<number>;
+  /** Motivo de la desconexión ("io server disconnect" si el servidor la cerró). */
+  readonly disconnected: Promise<string>;
   private waiters: (() => void)[] = [];
 
-  private constructor(private readonly ws: WebSocket) {
-    ws.on("message", (data) => {
-      this.messages.push(JSON.parse(data.toString()) as ServerMessage);
+  private constructor(private readonly socket: Socket) {
+    socket.onAny((event: string, payload: unknown) => {
+      const message = fromSocketEvent(event, payload);
+      if (message) this.messages.push(message);
       for (const wake of this.waiters.splice(0)) wake();
     });
-    this.closed = new Promise((resolve) => ws.on("close", (code) => resolve(code)));
+    this.disconnected = new Promise((resolve) => socket.on("disconnect", (reason) => resolve(reason)));
   }
 
-  static open(url: string, headers: Record<string, string>): Promise<TestSocket> {
-    const ws = new WebSocket(url, { headers });
+  /** Conecta o rechaza con el motivo del servidor (`connect_error`). */
+  static connect(url: string, { namespace, headers = {}, auth }: TestSocketOptions): Promise<TestSocket> {
+    const socket = io(`${url}${namespace}`, {
+      path: WS_PATH,
+      transports: ["websocket"],
+      extraHeaders: headers,
+      auth,
+      reconnection: false,
+      forceNew: true,
+    });
     return new Promise((resolve, reject) => {
-      ws.once("open", () => resolve(new TestSocket(ws)));
-      ws.once("unexpected-response", (_request, response) => reject(new Error(`HTTP ${response.statusCode}`)));
-      ws.once("error", reject);
+      const client = new TestSocket(socket);
+      socket.once("connect", () => resolve(client));
+      socket.once("connect_error", (error) => {
+        socket.close();
+        reject(error);
+      });
     });
   }
 
-  send(message: ClientMessage | Record<string, unknown>): void {
-    this.ws.send(JSON.stringify(message));
-  }
-
-  sendRaw(text: string): void {
-    this.ws.send(text);
+  emit(event: string, payload: unknown): void {
+    this.socket.emit(event, payload);
   }
 
   /** Siguiente mensaje de ese tipo (consume los anteriores de ese tipo). */
@@ -51,6 +66,6 @@ export class TestSocket {
   }
 
   close(): void {
-    this.ws.close();
+    this.socket.close();
   }
 }

@@ -8,7 +8,6 @@ import { Collaborators } from "@/lib/room/collaborators";
 import type { Identity } from "@/lib/room/identity";
 import { RoomFiles } from "@/lib/room/room-files";
 import { type RoomEnd, RoomSession, type Snapshot } from "@/lib/room/room-session";
-import { socketUrl } from "@/lib/room/socket";
 
 export type LiveRoomPhase = "connecting" | "live" | "reconnecting" | "ended";
 
@@ -50,6 +49,8 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
   const sessionRef = useRef<RoomSession | null>(null);
   const filesRef = useRef<RoomFiles | null>(null);
   const pendingRef = useRef<SyncElement[][]>([]);
+  /** Imágenes del último cambio: la sesión manda con retraso y sube las de lo que salió. */
+  const latestFilesRef = useRef<BinaryFiles>({});
   const handlersRef = useRef({ onSnapshot, onEnd });
   useEffect(() => {
     handlersRef.current = { onSnapshot, onEnd };
@@ -68,8 +69,8 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
   }, []);
 
   const sendScene = useCallback((elements: readonly SyncElement[], files: BinaryFiles) => {
-    const sent = sessionRef.current?.sendScene(elements) ?? [];
-    if (sent.length) filesRef.current?.upload(sent, files);
+    latestFilesRef.current = files;
+    sessionRef.current?.sendScene(elements);
   }, []);
 
   useEffect(() => {
@@ -97,7 +98,6 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
       setKeyed((current) => ({ ...(current.roomId === room.id ? current : INITIAL), ...patch, roomId: room.id }));
 
     const session = new RoomSession({
-      url: socketUrl(window.location),
       roomId: room.id,
       token: room.token,
       identity,
@@ -125,6 +125,7 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
         onConnection: (connected) => {
           if (!connected) setState({ phase: "reconnecting" });
         },
+        onSent: (sent) => files.upload(sent, latestFilesRef.current),
         onEnd: (reason) => {
           collaborators.setPeers([], selfId);
           showCollaborators();

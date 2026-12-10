@@ -1,19 +1,22 @@
 import {
-  type ClientMessage,
   type Peer,
+  ROOM_NAMESPACE,
   ROOM_POINTER_INTERVAL_MS,
+  ROOM_SCENE_INTERVAL_MS,
+  type RoomAuth,
+  type RoomEndReason,
+  type RoomPointerMessage,
   type ServerMessage,
   type SyncElement,
-  WS_CLOSE,
 } from "@trazo/shared";
 
 import type { Identity } from "@/lib/room/identity";
 import { chunkElements, SceneTracker } from "@/lib/room/scene-tracker";
-import { ReconnectingSocket, type SocketFactory } from "@/lib/room/socket";
+import { connectSocket, onServerMessage, type RealtimeSocket, SERVER_DISCONNECT, type SocketFactory } from "@/lib/room/socket";
 
-export type RoomPointer = Extract<ClientMessage, { type: "pointer" }>;
+export type RoomPointer = RoomPointerMessage;
 export type Snapshot = Extract<ServerMessage, { type: "snapshot" }>;
-export type RoomEnd = "revoked" | "deleted" | "not-found" | "full";
+export type RoomEnd = RoomEndReason;
 
 export interface RoomHandlers {
   onSnapshot: (snapshot: Snapshot) => void;
@@ -21,11 +24,12 @@ export interface RoomHandlers {
   onPeers: (peers: Peer[]) => void;
   onPointer: (peerId: string, pointer: RoomPointer["pointer"], button: RoomPointer["button"]) => void;
   onConnection: (connected: boolean) => void;
+  /** Elementos que salieron hacia la sala (sus imágenes se suben aparte). */
+  onSent: (elements: SyncElement[]) => void;
   onEnd: (reason: RoomEnd) => void;
 }
 
 export interface RoomSessionOptions {
-  url: string;
   roomId: string;
   token: string;
   identity: Identity;
@@ -36,51 +40,80 @@ export interface RoomSessionOptions {
 
 /**
  * Una conexión a una sala, sin React ni Excalidraw: manda solo lo que cambió desde la última vez
- * (y no devuelve lo que llegó de otros), limita el puntero y traduce los cierres.
+ * (y no devuelve lo que llegó de otros), limita escena y puntero y traduce cómo terminó.
  */
 export class RoomSession {
   private readonly tracker = new SceneTracker();
-  private readonly socket: ReconnectingSocket;
+  private readonly socket: RealtimeSocket;
   private readonly options: RoomSessionOptions;
   private lastPointerAt = Number.NEGATIVE_INFINITY;
+  /** Llegó el snapshot de esta conexión: lo enviado desde ahora cuenta como conocido. */
+  private joined = false;
   private ended = false;
+  /** Escena más reciente pedida mientras corre el intervalo. */
+  private queuedScene: readonly SyncElement[] | null = null;
+  private sceneTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: RoomSessionOptions) {
     this.options = options;
     const { roomId, token, identity, handlers } = options;
-    this.socket = new ReconnectingSocket({
-      url: options.url,
-      createSocket: options.createSocket,
-      hello: () => ({ type: "join", roomId, token, name: identity.name, color: identity.color }),
-      onConnection: handlers.onConnection,
-      onMessage: (message) => this.receive(message),
-      onFinalClose: (code) => this.end(closeReason(code)),
+    const auth: RoomAuth = { roomId, token, name: identity.name, color: identity.color };
+    const socket = (options.createSocket ?? connectSocket)(ROOM_NAMESPACE, auth);
+    this.socket = socket;
+    socket.on("connect", () => handlers.onConnection(true));
+    socket.on("disconnect", (reason) => {
+      this.joined = false;
+      if (reason === SERVER_DISCONNECT) this.end("not-found");
+      else if (!this.ended) handlers.onConnection(false);
     });
+    socket.on("connect_error", () => {
+      // Rechazo del servidor (token, sala): reintentar no cambiaría la respuesta.
+      if (!socket.active) this.end("not-found");
+      else handlers.onConnection(false);
+    });
+    onServerMessage(socket, (message) => this.receive(message));
   }
 
-  /** Lo que el editor tiene ahora (también lo borrado): se manda la diferencia. Devuelve lo enviado. */
-  sendScene<T extends SyncElement>(elements: readonly T[]): T[] {
-    if (this.ended) return [];
-    const sent: T[] = [];
-    for (const chunk of chunkElements(this.tracker.changes(elements))) {
-      if (!this.socket.send({ type: "elements", elements: chunk })) break;
-      // Solo lo enviado cuenta como conocido: al reconectar, el snapshot decide qué falta.
-      this.tracker.remember(chunk);
-      sent.push(...chunk);
-    }
-    return sent;
+  /**
+   * Lo que el editor tiene ahora (también lo borrado): se manda la diferencia, como mucho cada
+   * ROOM_SCENE_INTERVAL_MS y siempre con lo último (un trazo cambia en cada cuadro).
+   */
+  sendScene(elements: readonly SyncElement[]): void {
+    if (this.ended) return;
+    this.queuedScene = elements;
+    if (!this.sceneTimer) this.flushScene();
   }
 
   /** Puntero a ROOM_POINTER_INTERVAL_MS como máximo; los clics (`down`) pasan siempre. */
   sendPointer(pointer: RoomPointer["pointer"], button: RoomPointer["button"]): void {
+    if (!this.joined) return;
     const now = (this.options.now ?? Date.now)();
     if (button === "up" && now - this.lastPointerAt < ROOM_POINTER_INTERVAL_MS) return;
-    if (this.socket.send({ type: "pointer", pointer, button })) this.lastPointerAt = now;
+    this.socket.volatile.emit("pointer", { pointer, button });
+    this.lastPointerAt = now;
   }
 
   stop(): void {
     this.ended = true;
-    this.socket.stop();
+    this.clearSceneTimer();
+    this.socket.disconnect();
+  }
+
+  private flushScene(): void {
+    const elements = this.queuedScene;
+    this.queuedScene = null;
+    this.sceneTimer = null;
+    // Sin conexión nada cuenta como enviado: al volver, el snapshot dice qué falta.
+    if (!elements || !this.joined || !this.socket.connected) return;
+    const sent: SyncElement[] = [];
+    for (const chunk of chunkElements(this.tracker.changes(elements))) {
+      this.socket.emit("elements", { elements: chunk });
+      this.tracker.remember(chunk);
+      sent.push(...chunk);
+    }
+    if (!sent.length) return;
+    this.options.handlers.onSent(sent);
+    this.sceneTimer = setTimeout(() => this.flushScene(), ROOM_SCENE_INTERVAL_MS);
   }
 
   private receive(message: ServerMessage): void {
@@ -89,6 +122,7 @@ export class RoomSession {
       case "snapshot":
         this.tracker.clear();
         this.tracker.remember(message.elements);
+        this.joined = true;
         handlers.onSnapshot(message);
         return;
       case "elements":
@@ -111,14 +145,13 @@ export class RoomSession {
 
   private end(reason: RoomEnd): void {
     if (this.ended) return;
-    this.ended = true;
-    this.socket.stop();
+    this.stop();
     this.options.handlers.onEnd(reason);
   }
-}
 
-function closeReason(code: number): RoomEnd {
-  if (code === WS_CLOSE.full) return "full";
-  if (code === WS_CLOSE.closed) return "revoked";
-  return "not-found";
+  private clearSceneTimer(): void {
+    if (this.sceneTimer) clearTimeout(this.sceneTimer);
+    this.sceneTimer = null;
+    this.queuedScene = null;
+  }
 }
