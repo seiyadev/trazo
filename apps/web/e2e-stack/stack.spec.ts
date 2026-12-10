@@ -135,8 +135,9 @@ test("the database dump lands in S3 and restores into an empty database", () => 
 });
 
 test("a second API instance refuses to start while the first one runs", () => {
-  // Mismo servicio y misma base que la API del stack, sin esperar los 30 s de un reinicio.
-  const second = composeResult(["run", "--rm", "--no-deps", "-T", "-e", "INSTANCE_LOCK_WAIT_SECONDS=1", "api"]);
+  // Otro proceso en el contenedor de la API: misma imagen, misma configuración y misma base,
+  // sin esperar los 30 s de un reinicio. El candado se toma antes de escuchar en el puerto.
+  const second = composeResult(["exec", "-T", "-e", "INSTANCE_LOCK_WAIT_SECONDS=1", "api", "node", "dist/main.js"]);
   expect(second.status).toBe(1);
   expect(`${second.stderr}${second.stdout}`).toMatch(/una sola instancia/);
 });
