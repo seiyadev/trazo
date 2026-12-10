@@ -18,6 +18,8 @@ import {
   FINGER_A,
   FINGER_B,
   PEN_ID,
+  penHover,
+  penLeave,
   penTap,
   pointerDown,
   pointerMove,
@@ -188,4 +190,42 @@ test("the pen section of the settings dialog has no accessibility violations", a
 
   const results = await new AxeBuilder({ page }).include('[data-testid="pen-settings"]').analyze();
   expect(results.violations, results.violations.map((v) => v.id).join(", ")).toEqual([]);
+});
+
+test("pen hover previews the freedraw stroke size", async ({ page }) => {
+  const { center } = await penModeBoard(page);
+  const preview = page.getByTestId("pen-hover-preview");
+  await selectFreedraw(page);
+
+  await penHover(page, center);
+  await expect(preview).toBeVisible();
+  // Ancho por defecto de Excalidraw (2) a zoom 100%: ≈ 6 × 2 px.
+  const box = (await preview.boundingBox())!;
+  expect(box.width).toBeCloseTo(12, 0);
+  expect(box.x + box.width / 2).toBeCloseTo(center.x, 0);
+
+  await pointerDown(page, "pen", PEN_ID, center);
+  await expect(preview).toBeHidden();
+  await pointerUp(page, "pen", PEN_ID, center);
+
+  await penHover(page, offset(center, 10, 10));
+  await expect(preview).toBeVisible();
+  await penLeave(page, offset(center, 10, 10));
+  await expect(preview).toBeHidden();
+
+  // Otra herramienta: nada que previsualizar.
+  await page.keyboard.press("r");
+  await penHover(page, center);
+  await expect(preview).toBeHidden();
+
+  // Con el ajuste apagado tampoco.
+  await selectFreedraw(page);
+  await openMainMenu(page);
+  await page.getByText("Ajustes del lápiz…").click();
+  const dialog = page.getByRole("dialog", { name: "Ajustes del lápiz" });
+  await dialog.getByRole("switch", { name: "Vista previa del trazo" }).click();
+  await expect.poll(() => readDeviceSettings(page)).toMatchObject({ penHoverPreview: false });
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await penHover(page, center);
+  await expect(preview).toBeHidden();
 });

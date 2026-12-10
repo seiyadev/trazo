@@ -3,7 +3,7 @@ import { useDeviceSettings } from "@/features/settings/use-device-settings";
 import { updateDeviceSettings } from "@/lib/db/meta";
 import type { DeviceSettings } from "@/lib/db/types";
 
-type PenToggleKey = keyof Pick<DeviceSettings, "oneFingerPan">;
+type PenToggleKey = keyof Pick<DeviceSettings, "oneFingerPan" | "penHoverPreview">;
 
 interface PenToggle {
   readonly key: PenToggleKey;
@@ -16,6 +16,11 @@ const PEN_TOGGLES: readonly PenToggle[] = [
     key: "oneFingerPan",
     title: "Mover el lienzo con un dedo",
     description: "En modo lápiz los dedos nunca dibujan. Dos dedos siempre hacen zoom.",
+  },
+  {
+    key: "penHoverPreview",
+    title: "Vista previa del trazo",
+    description: "Al acercar el lápiz sin tocar, muestra el grosor del trazo. iPad con hover y S Pen.",
   },
 ];
 

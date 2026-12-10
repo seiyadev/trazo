@@ -10,6 +10,7 @@ import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
 import { usePenInput } from "@/features/editor/use-pen-input";
 import type { EditorData } from "@/features/editor/load-editor-data";
 import { useDeviceSettings } from "@/features/settings/use-device-settings";
+import { cn } from "@/lib/cn";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
 import { loadLibraryItems, saveLibraryItems, updateDeviceSettings } from "@/lib/db/meta";
 import type { Board } from "@/lib/db/types";
@@ -87,12 +88,13 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   // Ajustes en vivo: cambiarlos desde el menú del editor aplica sin recargar.
   const deviceSettings = useDeviceSettings() ?? data.device;
   const penInputOptions = useMemo(
-    () => ({ oneFingerPan: deviceSettings.oneFingerPan }),
-    [deviceSettings.oneFingerPan],
+    () => ({ oneFingerPan: deviceSettings.oneFingerPan, hoverPreview: deviceSettings.penHoverPreview }),
+    [deviceSettings.oneFingerPan, deviceSettings.penHoverPreview],
   );
+  const hoverOverlayRef = useRef<HTMLDivElement>(null);
 
   useCanvasViewport();
-  usePenInput(api, penInputOptions);
+  usePenInput(api, penInputOptions, hoverOverlayRef);
   useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY_ADAPTER });
   const commands = useMemo(() => (api ? createEditorCommands(api) : null), [api]);
 
@@ -263,6 +265,19 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
           </WelcomeScreen.Center>
         </WelcomeScreen>
       </Excalidraw>
+
+      {/* Vista previa del trazo con el lápiz en hover: la posiciona usePenInput fuera de React. */}
+      <div
+        ref={hoverOverlayRef}
+        hidden
+        aria-hidden
+        data-testid="pen-hover-preview"
+        className={cn(
+          "pointer-events-none fixed top-0 left-0 z-(--z-raised) rounded-full",
+          // El canvas oscuro de Excalidraw invierte los colores: la vista previa debe coincidir.
+          theme === "dark" && "excalidraw-dark-filter",
+        )}
+      />
 
       {readOnly ? (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-(--z-sticky) flex justify-center px-4">
