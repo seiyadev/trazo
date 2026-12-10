@@ -264,9 +264,38 @@ export const enUS: Messages = {
     hoverPreviewDetail: "With the pen hovering, shows the stroke width. iPad with hover and S Pen.",
   },
 
+  account: {
+    signedOutDetail: `Sign in to sync your boards across devices. Without an account, ${APP_NAME} works the same in this browser.`,
+    signInGithub: "Sign in with GitHub",
+    signInPasskey: "Sign in with a passkey",
+    checking: "Checking your account…",
+    unreachable: "Can't reach the server. Your boards keep working on this device.",
+    signedInAs: (name) => `Signed in as ${name}`,
+    passkeys: "Passkeys",
+    passkeysDetail: "Sign in with Face ID, Touch ID or your device PIN, without going through GitHub.",
+    noPasskeys: "You don't have any passkeys yet.",
+    passkeyName: (date) => `Passkey created on ${date}`,
+    addPasskey: "Add passkey",
+    passkeyAdded: "Passkey added",
+    deletePasskey: (name) => `Delete ${name}`,
+    passkeyDeleted: "Passkey deleted",
+    otherSessions: (count) =>
+      count === 0
+        ? "No sessions open on other devices."
+        : plural(count, { one: "# session open on another device.", other: "# sessions open on other devices." }),
+    signOutOthers: "Sign out everywhere else",
+    signedOutOthers: "Other sessions signed out",
+    signOut: "Sign out",
+    signedOut: "Signed out. Your boards are still on this device.",
+    signInFailed: "Couldn't sign in",
+    row: { signedOut: "No account", unreachable: "Offline", checking: "Account" },
+  },
+
   settings: {
     title: "Settings",
-    detail: (host) => `Your boards are saved only in this browser (${host}).`,
+    detail: (host) =>
+      `Your boards are saved in this browser (${host}). With your account, they also sync across your devices.`,
+    account: "Account",
     theme: "Theme",
     themes: { auto: "System", dark: "Dark", light: "Light" },
     language: "Language",
@@ -326,6 +355,14 @@ export const enUS: Messages = {
     "file/unknown-format": "Unrecognized format.",
     "board/no-content": "The board has no content.",
     "board/empty": "The board is empty.",
+    "network/offline": "You're offline. Your boards are still saved on this device.",
+    "server/unavailable": `Couldn't reach the ${APP_NAME} server. Try again in a moment.`,
+    "server/rejected": `The server didn't accept the request. If it keeps happening, reload ${APP_NAME}.`,
+    "auth/required": "Your session ended. Sign in again.",
+    "auth/forbidden": "You don't have permission to do this.",
+    "auth/not-allowed": `This GitHub account doesn't have access to ${APP_NAME}.`,
+    "auth/failed": "Couldn't finish signing in.",
+    "auth/cancelled": "The operation was cancelled.",
   },
 
   toast: {

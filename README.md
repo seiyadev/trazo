@@ -10,7 +10,7 @@ Tus tableros de Excalidraw, organizados y guardados en este dispositivo.
 
 ```bash
 pnpm install
-cp .env.example .env && cp apps/api/.env.example apps/api/.env
+cp .env.example .env
 pnpm dev        # http://localhost:8080 (Vite + API; Postgres y S3 en Docker)
 pnpm stack:up   # el stack de producción en Docker, también en http://localhost:8080
 pnpm test       # unit (Vitest) en todos los paquetes

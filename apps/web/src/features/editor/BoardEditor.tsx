@@ -26,6 +26,7 @@ import { useDeviceSettings } from "@/features/settings/use-device-settings";
 import { EXCALIDRAW_LANG, getMessages, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
+import { registerFlushBeforeClose } from "@/lib/db/close-guard";
 import { loadLibraryItems, saveLibraryItems, updateDeviceSettings } from "@/lib/db/meta";
 import type { Board } from "@/lib/db/types";
 import {
@@ -168,6 +169,8 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
     });
     controllerRef.current = controller;
     setBeforeRelease(() => controller.dispose());
+    // Si otra pestaña actualiza el esquema de IndexedDB, lo pendiente se escribe antes de cerrar.
+    const unregisterFlush = registerFlushBeforeClose(() => controller.flush({ final: true }));
 
     const flushFinal = () => void controller.flush({ final: true });
     const onVisibility = () => {
@@ -178,6 +181,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flushFinal);
+      unregisterFlush();
       if (controllerRef.current === controller) controllerRef.current = null;
       setBeforeRelease(async () => {});
       void controller.dispose();

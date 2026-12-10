@@ -112,6 +112,8 @@ test.describe("in English", () => {
     await dashboardWithBoard(page);
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: "Settings" }).first().click();
+    // La sección Cuenta cambia al responder la API: se audita ya estable.
+    await expect(page.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
     await expectNoA11yViolations(page, { include: '[role="dialog"]' });
   });
 });

@@ -48,3 +48,20 @@ test("the service worker lets navigations to the API reach the server", async ({
   await page.goto("/api/health");
   await expect(page.locator("body")).toContainText('"status":"ok"');
 });
+
+test("the session endpoint answers 401 as JSON without a cookie", async ({ request }) => {
+  const response = await request.get("/api/me");
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toEqual({ code: "unauthorized" });
+});
+
+test("better-auth is mounted behind Caddy", async ({ request }) => {
+  const response = await request.get("/api/auth/get-session");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toMatch(/application\/json/);
+});
+
+test("state-changing API requests from another origin are refused", async ({ request }) => {
+  const response = await request.post("/api/me", { headers: { Origin: "https://evil.example" }, data: {} });
+  expect(response.status()).toBe(403);
+});

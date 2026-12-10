@@ -11,6 +11,14 @@ export const APP_ERROR_CODES = [
   "file/unknown-format",
   "board/no-content",
   "board/empty",
+  "network/offline",
+  "server/unavailable",
+  "server/rejected",
+  "auth/required",
+  "auth/forbidden",
+  "auth/not-allowed",
+  "auth/failed",
+  "auth/cancelled",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

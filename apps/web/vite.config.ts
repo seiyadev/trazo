@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defaultClientConditions, defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { API_PATH_PATTERN, SERVER_PATH_PATTERNS, WS_PATH_PATTERN } from './src/lib/server-paths.ts'
 
@@ -93,5 +93,7 @@ export default defineConfig({
   preview: { proxy: SERVER_PROXY },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    // @trazo/shared se compila desde su código fuente: no hace falta construirlo antes.
+    conditions: ['source', ...defaultClientConditions],
   },
 })

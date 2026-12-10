@@ -1,0 +1,62 @@
+import { API_PREFIX, type ApiErrorCode, apiErrorSchema } from "@trazo/shared";
+import type { z } from "zod";
+
+import { AppError, type AppErrorCode } from "@/lib/errors";
+
+const API_ERROR_TO_APP: Partial<Record<ApiErrorCode, AppErrorCode>> = {
+  unauthorized: "auth/required",
+  forbidden: "auth/forbidden",
+  rate_limited: "server/unavailable",
+  internal: "server/unavailable",
+};
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_SERVER_ERROR = 500;
+
+export interface ApiRequest<S extends z.ZodType> {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  /** Valida la respuesta: un servidor de otra versión no debe colar datos con otra forma. */
+  schema: S;
+  signal?: AbortSignal;
+}
+
+/**
+ * fetch al API del mismo origen (cookie de sesión incluida). Todo fallo llega como `AppError`
+ * con un código que la UI traduce; nunca con texto del servidor.
+ */
+export async function apiFetch<S extends z.ZodType>(path: string, request: ApiRequest<S>): Promise<z.output<S>> {
+  const response = await send(path, request);
+  if (!response.ok) throw new AppError(await errorCodeFor(response));
+  const payload: unknown = await response.json().catch(() => undefined);
+  const parsed = request.schema.safeParse(payload);
+  if (!parsed.success) throw new AppError("server/rejected");
+  return parsed.data;
+}
+
+async function send(path: string, { method = "GET", body, signal }: ApiRequest<z.ZodType>): Promise<Response> {
+  try {
+    return await fetch(`/${API_PREFIX}${path}`, {
+      method,
+      credentials: "same-origin",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    // fetch solo rechaza por red: sin conexión, o el servidor no responde.
+    throw new AppError(navigator.onLine === false ? "network/offline" : "server/unavailable", { cause: error });
+  }
+}
+
+export async function errorCodeFor(response: Response): Promise<AppErrorCode> {
+  const payload: unknown = await response.json().catch(() => undefined);
+  const parsed = apiErrorSchema.safeParse(payload);
+  if (parsed.success) return API_ERROR_TO_APP[parsed.data.code] ?? "server/rejected";
+  // Sin `{ code }`: respondió un proxy (API caída) o algo ajeno a la API.
+  if (response.status === HTTP_UNAUTHORIZED) return "auth/required";
+  if (response.status === HTTP_FORBIDDEN) return "auth/forbidden";
+  return response.status >= HTTP_SERVER_ERROR ? "server/unavailable" : "server/rejected";
+}

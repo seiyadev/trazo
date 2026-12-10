@@ -4,20 +4,30 @@ import { Outlet, useNavigation } from "react-router";
 import { UpdatePrompt } from "@/app/UpdatePrompt";
 import { toast, Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAccountSession } from "@/features/account/use-account-session";
 import { getMessages } from "@/i18n";
+import { flushBeforeClose } from "@/lib/db/close-guard";
 import { db } from "@/lib/db/schema";
 import { runStartupMaintenance } from "@/lib/maintenance";
 
 const reload = () => window.location.reload();
 
 /**
- * Otra pestaña con una versión nueva necesita actualizar el esquema: esta cierra su conexión para
- * no bloquearla y pide recargar. Si la bloqueada es esta, se pide cerrar las demás.
+ * Otra pestaña con una versión nueva necesita actualizar el esquema: esta guarda lo pendiente,
+ * cierra su conexión para no bloquearla y pide recargar. Si la bloqueada es esta, se pide cerrar
+ * las demás.
  */
 function useDatabaseUpgradeNotices() {
   useEffect(() => {
     const onVersionChange = () => {
-      db.close();
+      void flushBeforeClose().finally(() => {
+        db.close();
+        showReloadNotice();
+      });
+      // `false` evita que Dexie cierre de inmediato: primero hay que escribir lo pendiente.
+      return false;
+    };
+    const showReloadNotice = () => {
       const t = getMessages();
       toast({
         title: t.update.otherTab,
@@ -44,6 +54,7 @@ function useDatabaseUpgradeNotices() {
 export function RootLayout() {
   const navigation = useNavigation();
   useDatabaseUpgradeNotices();
+  useAccountSession();
 
   useEffect(() => {
     void runStartupMaintenance();

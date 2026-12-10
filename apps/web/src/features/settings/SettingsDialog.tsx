@@ -8,7 +8,9 @@ import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useLastBackupAt } from "@/features/dashboard/use-dashboard-data";
 import { downloadAndMarkBackup, restoreBackupWithToast } from "@/features/settings/backup-actions";
+import { AccountSection } from "@/features/account/AccountSection";
 import { PenSettings } from "@/features/settings/PenSettings";
+import { Section } from "@/features/settings/Section";
 import {
   errorMessage,
   LANGUAGE_PREFERENCES,
@@ -39,15 +41,6 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>{open ? <SettingsBody /> : null}</DialogContent>
     </Dialog>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="grid gap-3 border-t border-border-default pt-5 first:border-t-0 first:pt-0">
-      <h3 className="font-mono text-label text-fg-subtle uppercase">{title}</h3>
-      {children}
-    </section>
   );
 }
 
@@ -268,6 +261,7 @@ function SettingsBody() {
         <DialogTitle>{t.settings.title}</DialogTitle>
         <DialogDescription>{t.settings.detail(new URL(APP_ORIGIN).host)}</DialogDescription>
       </DialogHeader>
+      <AccountSection />
       <ThemeSection />
       <LanguageSection />
       <Section title={t.settings.pen}>

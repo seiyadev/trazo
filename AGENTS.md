@@ -23,8 +23,8 @@ Run from the repo root.
 
 | Command | What |
 |---|---|
-| `pnpm dev` | Starts Postgres + S3 in Docker (`stack:deps`), builds `@trazo/shared`, then runs shared (watch), API (`nest start --watch`, `:3000`, reads `apps/api/.env`) and web (`pnpm fonts` + Vite on `http://localhost:8080`, proxying `/api` and `/ws`) |
-| `pnpm stack:up` / `stack:down` / `stack:logs` | Builds and runs the production images with the local override: app on `http://localhost:8080`, Postgres on `127.0.0.1:5433`, S3 on `127.0.0.1:9000`. Needs `.env` (copy `.env.example`). Stop it before `pnpm dev`: both use `:8080` |
+| `pnpm dev` | Starts Postgres + S3 in Docker (`stack:deps`), builds `@trazo/shared`, then runs shared (watch), API (`nest start --watch`, `:3000`, reads the root `.env`) and web (`pnpm fonts` + Vite on `http://localhost:8080`, proxying `/api` and `/ws`) |
+| `pnpm stack:up` / `stack:down` / `stack:logs` | Builds and runs the production images with the local override: app on `http://localhost:8080`, Postgres on `127.0.0.1:5433`, S3 on `127.0.0.1:9000`. Needs `.env` (copy `.env.example`; the only env file, shared with `pnpm dev`). Stop it before `pnpm dev`: both use `:8080` |
 | `pnpm fonts` | Copies Excalidraw fonts to `apps/web/public/fonts` and downloads Chillax / General Sans from Fontshare to `apps/web/public/brand-fonts` (gitignored: the licence forbids redistributing them) |
 | `pnpm build` | All packages. Web: fonts (fails without the brand fonts) + `tsc -b` + `vite build` |
 | `pnpm brand` | Copies the brand kit from `trazo-logo` next to the repo (or `BRAND_DIR`, relative to the repo root): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
@@ -54,7 +54,9 @@ Run from the repo root.
 ## Map
 
 - `src/i18n/*` — locales (auto by `navigator.languages`: `es*` → es-MX, else en-US; override in Ajustes → Idioma, `trazo:lang`), typed catalogs, plurals, `errorMessage`.
-- `src/lib/errors.ts` — `AppError` codes for expected failures.
+- `src/lib/errors.ts` — `AppError` codes for expected failures (including `network/*`, `server/*`, `auth/*` from the API).
+- `src/lib/api/client.ts` — same-origin `apiFetch` (cookie session, zod-validated responses, failures as `AppError`).
+- `src/lib/db/close-guard.ts` — flushes registered writers (the editor's SaveController) before another tab's schema upgrade closes the database.
 - `src/lib/db/*` — Dexie schema and repositories (boards, scenes, files, thumbnails, folders, tags, meta).
 - `src/lib/excalidraw/adapter.ts` — the only runtime import of Excalidraw (restore, hash, thumbnails, import/export).
 - `src/lib/excalidraw/scene-utils.ts` — pure helpers (persisted appState, viewport, dataURL ↔ bytes).
@@ -66,6 +68,7 @@ Run from the repo root.
 - `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails, grid focus management.
 - `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
 - `src/features/settings/*` — theme, language, pen settings, storage persistence, backup, about (+ pending update).
+- `src/features/account/*` — account state (`GET /api/me` on start, focus and `online`), lazy better-auth client (GitHub, passkeys, sessions, sign out), Ajustes → Cuenta, sidebar account row, failed-sign-in notice.
 - `src/app/UpdatePrompt.tsx` — service worker registration; updates wait for the user ("Recargar"). `update-store.ts` keeps the update reachable from Ajustes; `return-store.ts` remembers the dashboard view and the opened board.
 - `src/components/ui/*` — Radix wrappers (plus `Field`, `RadioGroup`, `SkipLink`). `src/components/brand/logo.tsx` — inline, theme-aware logo.
 
@@ -90,6 +93,17 @@ There is no stylus plugin for the web: the Pointer Events API is the interface, 
 - Icons, favicon and `og.png` come from the brand kit (`pnpm brand`, committed output); never edit them by hand.
 - `apps/web/Caddyfile`: SPA fallback, `no-cache` for everything but the hashed `/assets` and `/fonts` (immutable), `noindex`, `nosniff`, `no-referrer`, HSTS (ignored over http).
 - The navigation fallback denies `/api` and `/ws` (`src/lib/server-paths.ts`): otherwise the service worker would answer the OAuth callback with `index.html`.
+
+## API
+
+Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Express 5.
+
+- `src/config/env.ts` — the only reader of `process.env` (zod). Production refuses to boot without GitHub credentials, the allowlist, a 32+ char `BETTER_AUTH_SECRET`, or with `E2E_TEST_AUTH` / PGlite.
+- `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock.
+- `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
+- `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
+- **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/`. Never edit a shipped migration (same rule as Dexie versions).
+- New protected endpoints use `@UseGuards(SessionGuard)` and scope every query by the session user's id.
 
 ## Gotchas
 

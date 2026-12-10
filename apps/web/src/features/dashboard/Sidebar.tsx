@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LabelChip } from "@/components/ui/label-chip";
+import { AccountRow } from "@/features/account/AccountRow";
 import { NO_FOLDER, parseFilter, type DashboardView } from "@/features/dashboard/board-query";
 import { openDashboardDialog } from "@/features/dashboard/dashboard-dialog-store";
 import { useT } from "@/i18n";
@@ -290,6 +291,13 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
           <Settings {...ICON} />
           {t.sidebar.settings}
         </button>
+        <AccountRow
+          className={itemClass(false)}
+          onOpen={() => {
+            onNavigate?.();
+            openDashboardDialog({ kind: "settings" });
+          }}
+        />
       </div>
     </nav>
   );

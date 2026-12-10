@@ -271,9 +271,38 @@ export const esMX = {
     hoverPreviewDetail: "Al acercar el lápiz sin tocar, muestra el grosor del trazo. iPad con hover y S Pen.",
   },
 
+  account: {
+    signedOutDetail: `Inicia sesión para sincronizar tus tableros entre dispositivos. Sin cuenta, ${APP_NAME} funciona igual en este navegador.`,
+    signInGithub: "Entrar con GitHub",
+    signInPasskey: "Entrar con passkey",
+    checking: "Consultando tu cuenta…",
+    unreachable: "Sin conexión con el servidor. Tus tableros siguen funcionando en este dispositivo.",
+    signedInAs: (name: string) => `Sesión iniciada como ${name}`,
+    passkeys: "Passkeys",
+    passkeysDetail: "Entra con Face ID, Touch ID o el PIN del dispositivo, sin pasar por GitHub.",
+    noPasskeys: "Aún no tienes passkeys.",
+    passkeyName: (date: string) => `Passkey creada el ${date}`,
+    addPasskey: "Agregar passkey",
+    passkeyAdded: "Passkey agregada",
+    deletePasskey: (name: string) => `Eliminar ${name}`,
+    passkeyDeleted: "Passkey eliminada",
+    otherSessions: (count: number) =>
+      count === 0
+        ? "No hay sesiones abiertas en otros dispositivos."
+        : plural(count, { one: "Hay # sesión abierta en otro dispositivo.", other: "Hay # sesiones abiertas en otros dispositivos." }),
+    signOutOthers: "Cerrar sesión en los demás",
+    signedOutOthers: "Se cerraron las demás sesiones",
+    signOut: "Cerrar sesión",
+    signedOut: "Sesión cerrada. Tus tableros siguen en este dispositivo.",
+    signInFailed: "No se pudo iniciar sesión",
+    row: { signedOut: "Sin cuenta", unreachable: "Sin conexión", checking: "Cuenta" },
+  },
+
   settings: {
     title: "Ajustes",
-    detail: (host: string) => `Tus tableros se guardan solo en este navegador (${host}).`,
+    detail: (host: string) =>
+      `Tus tableros se guardan en este navegador (${host}). Con tu cuenta, también se sincronizan entre tus dispositivos.`,
+    account: "Cuenta",
     theme: "Tema",
     themes: { auto: "Sistema", dark: "Oscuro", light: "Claro" },
     language: "Idioma",
@@ -335,6 +364,14 @@ export const esMX = {
     "file/unknown-format": "Formato no reconocido.",
     "board/no-content": "El tablero no tiene contenido.",
     "board/empty": "El tablero está vacío.",
+    "network/offline": "Sin conexión. Tus tableros siguen guardados en este dispositivo.",
+    "server/unavailable": `No se pudo contactar al servidor de ${APP_NAME}. Inténtalo en un momento.`,
+    "server/rejected": `El servidor no aceptó la petición. Si sigue pasando, recarga ${APP_NAME}.`,
+    "auth/required": "Tu sesión terminó. Vuelve a iniciar sesión.",
+    "auth/forbidden": "No tienes permiso para hacer esto.",
+    "auth/not-allowed": `Esta cuenta de GitHub no tiene acceso a ${APP_NAME}.`,
+    "auth/failed": "No se pudo completar el inicio de sesión.",
+    "auth/cancelled": "Se canceló la operación.",
   },
 
   toast: {

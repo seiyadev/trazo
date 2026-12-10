@@ -5,6 +5,11 @@ services:
     ports:
       - "127.0.0.1:${TRAZO_WEB_PORT:-8080}:80"
 
+  api:
+    environment:
+      # El .env trae la dirección de `pnpm dev` (127.0.0.1); dentro de Docker S3 es el servicio s3.
+      S3_ENDPOINT: http://s3:9000
+
   postgres:
     ports:
       # 5433 por defecto: el 5432 suele estar tomado por otros proyectos.

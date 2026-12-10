@@ -199,6 +199,7 @@ test("settings dialog has no accessibility violations (dark and light)", async (
     await page.getByRole("button", { name: "Ajustes" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Ajustes" });
     await expect(dialog.getByRole("switch", { name: "Mover el lienzo con un dedo" })).toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Entrar con GitHub" })).toBeVisible();
     // Durante la animación de entrada el texto aún es semitransparente y axe mide un contraste falso.
     await dialog.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((a) => a.finished)));
 
