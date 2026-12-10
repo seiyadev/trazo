@@ -39,7 +39,7 @@ test.describe("sync status", () => {
     await expect(syncStatus(page)).toHaveText("Sincronizado", { timeout: SYNC_TIMEOUT });
   });
 
-  test("a rejected image upload says only images failed, and retrying recovers", async ({ page }) => {
+  test("a rejected image upload says only images failed, and the next pass recovers", async ({ page }) => {
     await signedIn(page);
     // Así llega un rechazo de R2 sin cabeceras CORS: fetch falla aunque haya red.
     await page.route(isStorageUpload, (route) => (route.request().method() === "PUT" ? route.abort() : route.fallback()));
@@ -48,9 +48,11 @@ test.describe("sync status", () => {
 
     await expect(page.getByText(IMAGES_FAILED, { exact: true })).toBeVisible({ timeout: SYNC_TIMEOUT });
     await expect(syncStatus(page)).toHaveText("Error al sincronizar");
+    await expect(page.getByRole("button", { name: "Reintentar" })).toBeVisible();
 
+    // El reintento automático del runner puede adelantarse a un clic en el toast: se pide la pasada.
     await page.unroute(isStorageUpload);
-    await page.getByRole("button", { name: "Reintentar" }).click();
+    await pullNow(page);
     await expect(syncStatus(page)).toHaveText("Sincronizado", { timeout: SYNC_TIMEOUT });
     await waitForPushed(page);
   });
