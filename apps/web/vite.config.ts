@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { API_PATH_PATTERN, SERVER_PATH_PATTERNS, WS_PATH_PATTERN } from './src/lib/server-paths.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string
@@ -14,6 +15,15 @@ const LOCALE_CHUNK = /^assets\/([a-z]{2,3}(?:-[A-Z]{2})?)-[A-Z0-9]{8}-[\w-]{8}\.
 const PRECACHED_LOCALES = new Set(['es-ES', 'en'])
 /** Los archivos más grandes se cachean en el primer uso (runtime caching) en vez de por adelantado. */
 const PRECACHE_MAX_BYTES = 1.5 * 1024 * 1024
+
+/** Mismo origen local que el stack de Docker (compose.local.yml publica Caddy en este puerto). */
+const DEV_PORT = 8080
+/** En desarrollo la API corre aparte; el proxy mantiene un solo origen, igual que Caddy en producción. */
+const API_TARGET = process.env.TRAZO_API_URL ?? 'http://localhost:3000'
+const SERVER_PROXY = {
+  [API_PATH_PATTERN.source]: { target: API_TARGET },
+  [WS_PATH_PATTERN.source]: { target: API_TARGET, ws: true },
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -62,6 +72,8 @@ export default defineConfig({
           }),
         ],
         navigateFallback: '/index.html',
+        // Las navegaciones a la API (p. ej. el callback de OAuth) deben llegar al servidor.
+        navigateFallbackDenylist: [...SERVER_PATH_PATTERNS],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
@@ -77,6 +89,8 @@ export default defineConfig({
       },
     }),
   ],
+  server: { port: DEV_PORT, strictPort: true, proxy: SERVER_PROXY },
+  preview: { proxy: SERVER_PROXY },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

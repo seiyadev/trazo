@@ -8,7 +8,7 @@
 | **Implementation** | `src/styles/brand-tokens.css` (brand tokens, generated) · `src/styles/globals.css` (app layer + Tailwind mapping) · `src/components/ui/*` (Radix wrappers) · `src/components/brand/logo.tsx` |
 | **Last updated** | 2026-12-09 |
 
-This document covers trazo's own UI (dashboard, dialogs, editor chrome). The brand (logo, primitives, type scale) is defined in `trazo-logo` and copied here by `pnpm brand`; this document records how the app consumes it and the few places where the app deliberately differs (**App layer**). The Excalidraw canvas keeps its own UI, themed with the brand violet (see **Excalidraw canvas**).
+Paths are relative to `apps/web`. This document covers trazo's own UI (dashboard, dialogs, editor chrome). The brand (logo, primitives, type scale) is defined in `trazo-logo` and copied here by `pnpm brand`; this document records how the app consumes it and the few places where the app deliberately differs (**App layer**). The Excalidraw canvas keeps its own UI, themed with the brand violet (see **Excalidraw canvas**).
 
 ---
 

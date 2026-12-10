@@ -1,22 +1,41 @@
 # Trazo
 
-Personal multi-board manager on top of upstream Excalidraw. The name is always lowercase: **trazo**. Vite + React SPA, **data stays in the browser** (IndexedDB via Dexie), no server, no login. Served statically from `https://trazo.seiyadev.com` (Vercel) and installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
+Personal multi-board manager on top of upstream Excalidraw. The name is always lowercase: **trazo**. Vite + React SPA, local-first: **data lives in the browser** (IndexedDB via Dexie) and works without an account. Installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
+
+A backend (NestJS API, Postgres, sign-in, device sync, read-only links, live rooms) is being built phase by phase: decisions, tables and the plan are in `docs/backend.md`. Production will be a VPS running `compose.yml` at `https://trazo.seiyadev.com`; until that cutover, Vercel keeps serving the last build with automatic deploys off.
+
+## Layout
+
+pnpm workspace. Paths in **Map**, **Hard rules** and `DESIGN.md` are relative to `apps/web` unless they say otherwise.
+
+| Path | What |
+|---|---|
+| `apps/web` | The SPA (`@trazo/web`), its `Dockerfile` and `Caddyfile` (static files + `/api`, `/ws` proxy + headers) |
+| `apps/api` | NestJS 12 API (`@trazo/api`, ESM), served under `/api` |
+| `packages/shared` | `@trazo/shared`: zod schemas and pure logic shared by web and API. The `source` export condition points at `src/` (Vite, Vitest, typecheck); Node runs `dist/` (`pnpm --filter @trazo/shared build`) |
+| `compose.yml` / `compose.local.yml` | Production stack (`web`, `api`, `postgres`) / local override (ports on `127.0.0.1`, RustFS as S3 in place of R2, `s3-init` buckets + CORS) |
+| `infra/` | Scripts the stack mounts (`s3-init.sh`) |
+| `docs/backend.md` | Backend decisions, flows, database tables, sync protocol, phase checklists |
 
 ## Commands
 
+Run from the repo root.
+
 | Command | What |
 |---|---|
-| `pnpm dev` | `pnpm fonts`, then Vite |
-| `pnpm fonts` | Copies Excalidraw fonts to `public/fonts` and downloads Chillax / General Sans from Fontshare to `public/brand-fonts` (gitignored: the licence forbids redistributing them) |
-| `pnpm build` | Fonts (fails without the brand fonts) + `tsc -b` + `vite build` |
-| `pnpm brand` | Copies the brand kit from `../trazo-logo` (or `BRAND_DIR`): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
-| `pnpm typecheck` / `pnpm lint` / `pnpm test` | `tsc -b`, ESLint, Vitest (`fake-indexeddb`) |
-| `pnpm e2e` | Playwright on the production build: Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm exec playwright install chromium webkit` |
+| `pnpm dev` | Starts Postgres + S3 in Docker (`stack:deps`), builds `@trazo/shared`, then runs shared (watch), API (`nest start --watch`, `:3000`, reads `apps/api/.env`) and web (`pnpm fonts` + Vite on `http://localhost:8080`, proxying `/api` and `/ws`) |
+| `pnpm stack:up` / `stack:down` / `stack:logs` | Builds and runs the production images with the local override: app on `http://localhost:8080`, Postgres on `127.0.0.1:5433`, S3 on `127.0.0.1:9000`. Needs `.env` (copy `.env.example`). Stop it before `pnpm dev`: both use `:8080` |
+| `pnpm fonts` | Copies Excalidraw fonts to `apps/web/public/fonts` and downloads Chillax / General Sans from Fontshare to `apps/web/public/brand-fonts` (gitignored: the licence forbids redistributing them) |
+| `pnpm build` | All packages. Web: fonts (fails without the brand fonts) + `tsc -b` + `vite build` |
+| `pnpm brand` | Copies the brand kit from `trazo-logo` next to the repo (or `BRAND_DIR`, relative to the repo root): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
+| `pnpm typecheck` / `pnpm lint` / `pnpm test` | Every package: `tsc`, ESLint, Vitest (web with `fake-indexeddb`, API with SWC for decorators) |
+| `pnpm e2e` | Playwright on the web production build (`vite preview`): Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm --filter @trazo/web exec playwright install chromium webkit` |
+| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API through the proxy, service worker denylist |
 
 ## Working rules
 
 - **Ask, don't guess.** Any ambiguity, bug or problem that needs supervision: stop and ask before acting.
-- **All code goes through tests.** Every change ships with tests that cover it (Vitest for logic, Playwright for UI). A change is done only when `pnpm typecheck && pnpm lint && pnpm test` pass (plus `pnpm e2e` for UI changes).
+- **All code goes through tests.** Every change ships with tests that cover it (Vitest for logic, Playwright for UI). A change is done only when `pnpm typecheck && pnpm lint && pnpm test` pass (plus `pnpm e2e` for UI changes, and `pnpm stack:up && pnpm e2e:stack` for changes to Docker, Caddy, compose or the API surface).
 - **Comments in Spanish:** clean, clear and concise. They explain *why*, not *what*. Identifiers stay English.
 - **No AI attribution in git.** Commits and pull requests never carry `Co-Authored-By`, `Claude-Session` or any other trailer or credit for Claude or another AI tool.
 - **Clean code:** small single-purpose functions, intention-revealing names, named constants instead of magic numbers, early returns, no dead or commented-out code, pure logic separated from React/DOM so it is testable in Node.
@@ -25,7 +44,7 @@ Personal multi-board manager on top of upstream Excalidraw. The name is always l
 
 1. **Excalidraw is pinned to exactly `0.18.1`.** Never add `^`. Upgrades are a deliberate task (the next release renames APIs: `excalidrawAPI` → `onExcalidrawAPI`, `exportTo*` → `exportScene`, `scrollToContent` → `setViewport`).
 2. **Only `src/lib/excalidraw/adapter.ts` imports `@excalidraw/excalidraw`** (types: `src/lib/excalidraw/types.ts`). ESLint enforces it. The dashboard loads the adapter with dynamic `import()` so Excalidraw (~320 KB gz) stays out of the dashboard bundle.
-3. **The origin is the database.** Browser storage is per origin: never change the production URL. `localhost` data is throwaway dev data.
+3. **The origin is the database.** Browser storage is per origin: never change the production URL. `localhost` data is throwaway dev data (both local modes share `http://localhost:8080`).
 4. **Schema changes** add `db.version(n + 1)` with an `upgrade()` in `src/lib/db/schema.ts`; never edit a shipped version.
 5. **Images are raw bytes (`ArrayBuffer`) in `files`, never base64 inside scenes, never Blobs** (WebKit can't store Blobs in IndexedDB in Private Browsing / Playwright contexts). Scenes store only non-deleted elements plus `fileIds`.
 6. **Design:** tokens and wrappers per `DESIGN.md` (trazo brand DS). No hex in components, no `dark:` variant, no default Tailwind palette. Never edit `src/styles/brand-tokens.css` by hand (`pnpm brand`).
@@ -69,7 +88,8 @@ There is no stylus plugin for the web: the Pointer Events API is the interface, 
 
 - `vite-plugin-pwa` (`registerType: "prompt"`). Precache ≈ 6 MB: app, editor, Mermaid chunks, es-ES/en Excalidraw locales, Latin fonts, brand fonts. Runtime cache-first for the rest (other locales, CJK fonts, the 1.8 MB font-subsetting chunk).
 - Icons, favicon and `og.png` come from the brand kit (`pnpm brand`, committed output); never edit them by hand.
-- `vercel.json`: SPA rewrite, `no-cache` for `index.html`/`sw.js`/manifest, immutable `/assets` and `/fonts`, `noindex`.
+- `apps/web/Caddyfile`: SPA fallback, `no-cache` for everything but the hashed `/assets` and `/fonts` (immutable), `noindex`, `nosniff`, `no-referrer`, HSTS (ignored over http).
+- The navigation fallback denies `/api` and `/ws` (`src/lib/server-paths.ts`): otherwise the service worker would answer the OAuth callback with `index.html`.
 
 ## Gotchas
 

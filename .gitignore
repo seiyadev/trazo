@@ -23,8 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# Generado por scripts/copy-excalidraw-fonts.mjs
-public/fonts
+# Generado por apps/web/scripts/copy-excalidraw-fonts.mjs
+**/public/fonts
 
 # Pruebas
 test-results
@@ -32,5 +32,13 @@ playwright-report
 blob-report
 .vercel
 
-# Generado por scripts/fetch-brand-fonts.mjs (licencia de Fontshare: no se redistribuyen)
-public/brand-fonts
+# Generado por apps/web/scripts/fetch-brand-fonts.mjs (licencia de Fontshare: no se redistribuyen)
+**/public/brand-fonts
+
+# Secretos locales: solo se versionan las plantillas
+.env
+.env.*
+!.env.example
+
+# Salida de compilación de los paquetes
+*.tsbuildinfo

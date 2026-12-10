@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Versiones compartidas: un solo lugar para alinear las herramientas de todos los paquetes.
+catalog:
+  "@eslint/js": ^10.0.1
+  "@types/node": ^24.19.2
+  eslint: ^10.14.0
+  globals: ^17.13.0
+  typescript: ~6.0.3
+  typescript-eslint: ^8.72.1
+  vite: ^8.3.6
+  vitest: ^5.1.0
+  zod: ^4.6.7
+
+# @swc/core trae su binario nativo como dependencia opcional; su postinstall no hace falta.
+ignoredBuiltDependencies:
+  - "@swc/core"

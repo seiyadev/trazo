@@ -1,0 +1,17 @@
+# El contexto de build es la raíz del monorepo: solo entra lo que las imágenes compilan.
+**/node_modules
+**/dist
+**/.vite-temp
+**/test-results
+**/playwright-report
+**/blob-report
+.git
+.github
+docs
+# Se generan dentro de la imagen (las de marca se descargan: su licencia impide versionarlas).
+**/public/fonts
+**/public/brand-fonts
+# Secretos: la configuración llega por variables de entorno, nunca horneada en la imagen.
+**/.env
+**/.env.*
+!**/.env.example

@@ -1,11 +1,13 @@
-// Copia la marca desde el kit de trazo (../trazo-logo por defecto, o BRAND_DIR) a la app.
+// Copia la marca desde el kit de trazo (trazo-logo junto al repo por defecto, o BRAND_DIR) a la app.
 // El kit es la fuente de verdad: los tokens y los íconos se copian sin editar y la salida se commitea.
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const brandDir = resolve(root, process.env.BRAND_DIR ?? '../trazo-logo')
+// BRAND_DIR relativo se resuelve desde la raíz del repo (apps/web vive dos niveles abajo).
+const repoRoot = resolve(root, '../..')
+const brandDir = resolve(repoRoot, process.env.BRAND_DIR ?? '../trazo-logo')
 
 /** Íconos web con los mismos nombres que public/; el manifest lo genera vite-plugin-pwa. */
 const WEB_FILES = [

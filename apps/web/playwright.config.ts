@@ -19,7 +19,7 @@ export default defineConfig({
     // Touch + WebKit: lo más cercano a iPad Safari en pruebas automatizadas.
     { name: "ipad", use: { ...devices["iPad Pro 11 landscape"] } },
   ],
-  // Las pruebas corren contra el build de producción (igual que Vercel, incl. el service worker).
+  // Las pruebas corren contra el build de producción (igual que Caddy, incl. el service worker).
   webServer: {
     command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,

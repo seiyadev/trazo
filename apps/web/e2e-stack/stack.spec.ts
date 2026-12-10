@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+
+// Comprueban el stack de producción (Caddy + API) tal como corre en Docker: lo que antes
+// garantizaba vercel.json ahora vive en apps/web/Caddyfile.
+
+const SECURITY_HEADERS = {
+  "x-robots-tag": "noindex, nofollow",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "strict-transport-security": "max-age=31536000",
+};
+
+test("the API answers its health check through Caddy", async ({ request }) => {
+  const response = await request.get("/api/health");
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject({ status: "ok", version: expect.any(String) });
+});
+
+test("unknown API routes get a JSON 404 from the API, not the app", async ({ request }) => {
+  const response = await request.get("/api/does-not-exist");
+  expect(response.status()).toBe(404);
+  expect(response.headers()["content-type"]).toMatch(/application\/json/);
+});
+
+test("the app shell revalidates and carries the security headers", async ({ request }) => {
+  for (const path of ["/", "/b/unknown-board", "/sw.js", "/manifest.webmanifest"]) {
+    const response = await request.get(path);
+    expect(response.ok(), path).toBe(true);
+    expect(response.headers(), path).toMatchObject({ ...SECURITY_HEADERS, "cache-control": "no-cache" });
+  }
+});
+
+test("hashed assets are cached forever", async ({ request }) => {
+  const html = await (await request.get("/")).text();
+  const asset = html.match(/\/assets\/[^"]+\.js/)?.[0];
+  expect(asset).toBeDefined();
+  const response = await request.get(asset!);
+  expect(response.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+});
+
+test("the service worker lets navigations to the API reach the server", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+  // Sin la denylist, el SW respondería con index.html (como el callback de OAuth).
+  await page.goto("/api/health");
+  await expect(page.locator("body")).toContainText('"status":"ok"');
+});
