@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, Check, Eye, Loader2 } from "lucide-react";
 import { useT, type Messages } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { SaveStatus } from "@/lib/excalidraw/save-controller";
+import { island, islandButton } from "@/features/editor/island";
 
 export type EditorStatus = SaveStatus | "readonly";
 
@@ -17,15 +18,6 @@ const STATUS: Record<
   readonly: { label: (t) => t.editor.status.readonly, Icon: Eye, className: "text-warning" },
 };
 
-/** Isla de Excalidraw: mismo fondo y sombra que su barra de herramientas. */
-const island = "h-9 rounded-lg bg-(--island-bg-color) shadow-(--shadow-island)";
-const islandButton = cn(
-  island,
-  "relative cursor-pointer text-fg-default transition-colors duration-(--dur-fast) hover:text-accent-bright",
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright",
-  // 36px visibles + área táctil de 44px.
-  "pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
-);
 
 interface EditorTopBarProps {
   title: string;

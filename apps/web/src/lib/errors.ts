@@ -19,6 +19,8 @@ export const APP_ERROR_CODES = [
   "auth/not-allowed",
   "auth/failed",
   "auth/cancelled",
+  "share/not-found",
+  "share/board-not-synced",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

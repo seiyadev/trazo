@@ -291,6 +291,35 @@ export const enUS: Messages = {
     row: { signedOut: "No account", unreachable: "Offline", checking: "Account" },
   },
 
+  share: {
+    menu: "Share read-only…",
+    title: "Share read-only",
+    detail: "Anyone with the link can view this board, without editing it, and save a copy. They see your changes once they sync.",
+    signInFirst: "Sign in from Settings → Account to share boards.",
+    loading: "Loading…",
+    notShared: "This board isn’t shared.",
+    create: "Create link",
+    creating: "Creating link…",
+    link: "Link to share",
+    copy: "Copy link",
+    copied: "Link copied",
+    copyFailed: "Couldn’t copy. Select the link and copy it by hand.",
+    revoke: "Stop sharing",
+    revoked: "The board is no longer shared",
+    lastUsed: (relative) => `Last visit: ${relative}.`,
+    neverUsed: "Nobody has opened it yet.",
+    failed: "Couldn’t complete that",
+    viewer: {
+      loading: "Opening shared board…",
+      readonly: "Read-only",
+      saveCopy: "Save a copy",
+      copySaved: "Copy saved to your boards",
+      copyFailed: "Couldn’t save the copy",
+      unavailable: "This board can’t be opened",
+      missingToken: "The link is incomplete: the part after # is missing.",
+    },
+  },
+
   serverBackups: {
     title: "Server copies",
     detail: "Every week the server keeps a copy of what was synced, and keeps the last 8. Restore one with “Restore backup”.",
@@ -408,6 +437,8 @@ export const enUS: Messages = {
     "auth/not-allowed": `This GitHub account doesn't have access to ${APP_NAME}.`,
     "auth/failed": "Couldn't finish signing in.",
     "auth/cancelled": "The operation was cancelled.",
+    "share/not-found": "This link doesn’t exist or is no longer shared.",
+    "share/board-not-synced": "This board hasn’t reached the server yet. Wait for it to sync and try again.",
   },
 
   toast: {

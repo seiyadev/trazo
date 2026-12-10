@@ -23,3 +23,20 @@ export const useSyncStatus = create<SyncStatus>(() => ({ phase: "off", lastSynce
 export function setSyncStatus(patch: Partial<SyncStatus>): void {
   useSyncStatus.setState(patch);
 }
+
+/** Espera a que termine bien una pasada empezada después de `after`; `false` si se agota el tiempo. */
+export function waitForSync(after: number, timeoutMs: number): Promise<boolean> {
+  const done = ({ phase, lastSyncedAt }: SyncStatus) => phase === "idle" && lastSyncedAt !== null && lastSyncedAt >= after;
+  if (done(useSyncStatus.getState())) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (result: boolean) => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    const unsubscribe = useSyncStatus.subscribe((state) => {
+      if (done(state)) finish(true);
+    });
+  });
+}

@@ -12,6 +12,7 @@ const API_ERROR_TO_APP: Partial<Record<ApiErrorCode, AppErrorCode>> = {
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
 export interface ApiRequest<S extends z.ZodType> {
@@ -20,6 +21,8 @@ export interface ApiRequest<S extends z.ZodType> {
   /** Valida la respuesta: un servidor de otra versión no debe colar datos con otra forma. */
   schema: S;
   signal?: AbortSignal;
+  /** Qué significa un 404 en esta llamada (por defecto, una petición rechazada). */
+  notFound?: AppErrorCode;
 }
 
 /**
@@ -28,6 +31,7 @@ export interface ApiRequest<S extends z.ZodType> {
  */
 export async function apiFetch<S extends z.ZodType>(path: string, request: ApiRequest<S>): Promise<z.output<S>> {
   const response = await send(path, request);
+  if (response.status === HTTP_NOT_FOUND && request.notFound) throw new AppError(request.notFound);
   if (!response.ok) throw new AppError(await errorCodeFor(response));
   const payload: unknown = await response.json().catch(() => undefined);
   const parsed = request.schema.safeParse(payload);
@@ -36,13 +40,21 @@ export async function apiFetch<S extends z.ZodType>(path: string, request: ApiRe
 }
 
 async function send(path: string, { method = "GET", body, signal }: ApiRequest<z.ZodType>): Promise<Response> {
+  return sendRaw(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+}
+
+/** fetch al API sin interpretar la respuesta (para 304 y cabeceras propias); los fallos de red ya son `AppError`. */
+export async function sendRaw(path: string, init: RequestInit): Promise<Response> {
+  const { signal } = init;
   try {
     return await fetch(`/${API_PREFIX}${path}`, {
-      method,
+      ...init,
       credentials: "same-origin",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
     });
   } catch (error) {
     if (signal?.aborted) throw error;

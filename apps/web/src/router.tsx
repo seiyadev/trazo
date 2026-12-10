@@ -18,6 +18,13 @@ export const router = createBrowserRouter([
           Component: async () => (await import("@/features/editor/EditorPage")).EditorPage,
         },
       },
+      {
+        // Visor de enlaces de solo lectura: también lazy (usa Excalidraw).
+        path: "s/:shareId",
+        lazy: {
+          Component: async () => (await import("@/features/share/ShareViewerPage")).ShareViewerPage,
+        },
+      },
       { path: "*", Component: NotFound },
     ],
   },

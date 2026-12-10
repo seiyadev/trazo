@@ -76,6 +76,15 @@ test("sync and file endpoints require a session", async ({ request }) => {
   }
 });
 
+test("shared board links: the viewer route is the app, the API answers a JSON 404", async ({ request }) => {
+  const page = await request.get("/s/some-link");
+  expect(page.ok()).toBe(true);
+  expect(page.headers()["content-type"]).toMatch(/text\/html/);
+  const api = await request.get("/api/public/shares/some-link", { headers: { "x-share-token": "nope" } });
+  expect(api.status()).toBe(404);
+  expect(await api.json()).toEqual({ code: "not_found" });
+});
+
 test("the local S3 lets the app origin download with signed URLs (CORS)", async ({ request }) => {
   const response = await request.fetch("http://localhost:9000/trazo-files/nothing", {
     method: "OPTIONS",

@@ -90,10 +90,7 @@ export function buildInitialData({ scene, files, device, theme }: InitialDataInp
     appState.zoom = { value: viewport.zoom as AppState["zoom"]["value"] };
   }
 
-  const restored = restore({ elements: scene.elements, appState }, null, null, {
-    refreshDimensions: false,
-    repairBindings: true,
-  });
+  const restored = restore({ elements: scene.elements, appState }, null, null, RESTORE_OPTIONS);
 
   return {
     elements: restored.elements,
@@ -102,6 +99,28 @@ export function buildInitialData({ scene, files, device, theme }: InitialDataInp
     // Sin viewport guardado (tablero nuevo/importado): ajusta al contenido.
     scrollToContent: !viewport && restored.elements.length > 0,
   };
+}
+
+const RESTORE_OPTIONS = { refreshDimensions: false, repairBindings: true } as const;
+
+/** Elementos que llegan del servidor (tablero compartido o sala) → elementos válidos para el editor. */
+export function restoreRemoteElements(elements: readonly unknown[]): ExcalidrawElement[] {
+  return restore({ elements: elements as ExcalidrawElement[] }, null, null, RESTORE_OPTIONS).elements;
+}
+
+/** Escena de otro (tablero compartido, sala) → initialData, con la vista ajustada al contenido. */
+export function buildRemoteInitialData(
+  elements: readonly unknown[],
+  appState: Record<string, unknown>,
+  theme: "dark" | "light",
+): ExcalidrawInitialDataState {
+  const restored = restore(
+    { elements: elements as ExcalidrawElement[], appState: { ...pickPersistedAppState(appState as Partial<AppState>), theme } },
+    null,
+    null,
+    RESTORE_OPTIONS,
+  );
+  return { elements: restored.elements, appState: restored.appState, scrollToContent: restored.elements.length > 0 };
 }
 
 /** PNG pequeño para el dashboard, siempre en modo claro (la UI oscura aplica un filtro CSS). */

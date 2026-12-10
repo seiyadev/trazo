@@ -28,8 +28,9 @@ import { and, arrayContains, asc, eq, gt, inArray, isNotNull, isNull, lte, sql }
 import { randomUUID } from "node:crypto";
 import { DATABASE } from "../config/tokens.js";
 import type { Database } from "../db/database.js";
-import { boards, elements, files, folders, libraryItems, syncState, tags } from "../db/schema/index.js";
+import { boards, elements, files, folders, libraryItems, shareLinks, syncState, tags } from "../db/schema/index.js";
 import { boardToDto, boardToRow, elementToDto, elementToRow, folderToDto, libraryToDto, tagToDto } from "./records.js";
+import { type SyncChange, SyncEvents } from "./sync-events.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Executor = Database | Tx;
@@ -52,15 +53,20 @@ export function stampAfter(previous: Stamp | undefined, now: number): Stamp {
 
 @Injectable()
 export class SyncService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly events: SyncEvents,
+  ) {}
 
   /**
    * Aplica un push en una transacción. `update sync_state … returning rev` bloquea la fila
    * del usuario: sus escritores se serializan y cada push recibe un `rev` propio.
    */
   async push(ownerId: string, request: PushRequest): Promise<PushResponse> {
-    return this.db.transaction(async (tx) => {
+    const change: SyncChange = { ownerId, rev: 0, scenes: [], purged: [] };
+    const response = await this.db.transaction(async (tx) => {
       const { rev, epoch } = await this.nextRev(tx, ownerId);
+      change.rev = rev;
       const now = Date.now();
       for (const folder of request.folders) await this.pushFolder(tx, ownerId, folder, rev, now);
       for (const tag of request.tags) await this.pushTag(tx, ownerId, tag, rev, now);
@@ -72,12 +78,45 @@ export class SyncService {
       for (const scene of request.scenes) {
         const result = await this.pushScene(tx, ownerId, scene, rev);
         if (result.rejected.length) rejected[scene.boardId] = result.rejected;
+        if (result.winners.length) change.scenes.push({ boardId: scene.boardId, elements: result.winners });
         for (const fileId of result.fileIds) referenced.add(fileId);
       }
-      for (const purge of request.purges) await this.purgeIfStillTrashed(tx, ownerId, purge.boardId, purge.trashedClock, rev);
+      for (const purge of request.purges) {
+        if (await this.purgeIfStillTrashed(tx, ownerId, purge.boardId, purge.trashedClock, rev)) change.purged.push(purge.boardId);
+      }
 
       return { epoch, rev, rejected, missingFileIds: await this.missingFiles(tx, ownerId, [...referenced]) };
     });
+    this.events.emit(change);
+    return response;
+  }
+
+  /**
+   * Cambios que llegan de una sala en vivo: mismo merge y mismo `rev` por usuario que un push,
+   * así los demás dispositivos del dueño los reciben con su pull.
+   */
+  async applyRoomElements(ownerId: string, boardId: string, incoming: SyncElement[], roomId: string): Promise<number | null> {
+    if (incoming.length === 0) return null;
+    const change: SyncChange = { ownerId, rev: 0, scenes: [], purged: [], roomId };
+    await this.db.transaction(async (tx) => {
+      const { rev } = await this.nextRev(tx, ownerId);
+      change.rev = rev;
+      const result = await this.pushScene(tx, ownerId, { boardId, elements: incoming }, rev);
+      if (result.winners.length) change.scenes.push({ boardId, elements: result.winners });
+    });
+    this.events.emit(change);
+    return change.rev;
+  }
+
+  /** Elementos guardados de un tablero vivo (también los borrados: la sala los necesita para el merge). */
+  async loadBoard(ownerId: string, boardId: string) {
+    const [board] = await this.db
+      .select()
+      .from(boards)
+      .where(and(eq(boards.ownerId, ownerId), eq(boards.id, boardId), isNull(boards.purgedAt)));
+    if (!board) return null;
+    const rows = await this.db.select().from(elements).where(and(eq(elements.ownerId, ownerId), eq(elements.boardId, boardId)));
+    return { board: boardToDto(board), elements: rows.map(elementToDto) };
   }
 
   async pull(ownerId: string, query: PullQuery): Promise<PullResponse> {
@@ -135,10 +174,12 @@ export class SyncService {
       .from(boards)
       .where(and(isNotNull(boards.trashedAt), lte(boards.trashedAt, now - retentionMs), isNull(boards.purgedAt)));
     for (const board of expired) {
-      await this.db.transaction(async (tx) => {
-        const { rev } = await this.nextRev(tx, board.ownerId);
-        await this.purgeBoard(tx, board.ownerId, board.id, rev);
+      const rev = await this.db.transaction(async (tx) => {
+        const next = await this.nextRev(tx, board.ownerId);
+        await this.purgeBoard(tx, board.ownerId, board.id, next.rev);
+        return next.rev;
       });
+      this.events.emit({ ownerId: board.ownerId, rev, scenes: [], purged: [board.id] });
     }
     return expired.length;
   }
@@ -304,7 +345,7 @@ export class SyncService {
       .from(boards)
       .where(and(eq(boards.ownerId, ownerId), eq(boards.id, scene.boardId)))
       .for("update");
-    if (!board || board.purgedAt) return { rejected: [], fileIds: [] };
+    if (!board || board.purgedAt) return { rejected: [], winners: [], fileIds: [] };
 
     const incoming = [...mergeElementMaps(new Map(), scene.elements).merged.values()];
     const stored = new Map<string, SyncElement>();
@@ -348,23 +389,25 @@ export class SyncService {
       await tx.update(boards).set({ contentUpdatedAt, rev }).where(and(eq(boards.ownerId, ownerId), eq(boards.id, scene.boardId)));
     }
     const fileIds = winners.map(referencedFileId).filter((id): id is string => id !== null);
-    return { rejected, fileIds };
+    return { rejected, winners, fileIds };
   }
 
   /** Solo si el tablero sigue en la papelera con el sello que vio el cliente (no se restauró). */
-  private async purgeIfStillTrashed(tx: Tx, ownerId: string, boardId: string, trashedClock: Stamp, rev: number) {
+  private async purgeIfStillTrashed(tx: Tx, ownerId: string, boardId: string, trashedClock: Stamp, rev: number): Promise<boolean> {
     const [board] = await tx
       .select()
       .from(boards)
       .where(and(eq(boards.ownerId, ownerId), eq(boards.id, boardId)))
       .for("update");
-    if (!board || board.purgedAt || board.trashedAt === null) return;
-    if (board.clocks.trashedAt !== trashedClock) return;
+    if (!board || board.purgedAt || board.trashedAt === null) return false;
+    if (board.clocks.trashedAt !== trashedClock) return false;
     await this.purgeBoard(tx, ownerId, boardId, rev);
+    return true;
   }
 
   private async purgeBoard(tx: Executor, ownerId: string, boardId: string, rev: number) {
     await tx.delete(elements).where(and(eq(elements.ownerId, ownerId), eq(elements.boardId, boardId)));
+    await tx.delete(shareLinks).where(and(eq(shareLinks.ownerId, ownerId), eq(shareLinks.boardId, boardId)));
     // La fila queda como lápida (purged_at + rev) para que el pull avise a los demás dispositivos.
     await tx
       .update(boards)

@@ -1,4 +1,4 @@
-import { BOARD_FIELDS, encodeStamp, type PushRequest, type SyncBoard, type SyncElement, type SyncFolder, type SyncTag } from "@trazo/shared";
+import { BOARD_FIELDS, encodeStamp, fileUploadResponseSchema, type PushRequest, type SyncBoard, type SyncElement, type SyncFolder, type SyncTag } from "@trazo/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import request from "supertest";
 import { TEST_ORIGIN } from "./helpers.js";
@@ -47,5 +47,22 @@ export function client(app: NestExpressApplication, cookie: string) {
     post: (path: string, body?: unknown) =>
       request(server).post(path).set("Origin", TEST_ORIGIN).set("Cookie", cookie).send(body ?? {}),
     get: (path: string) => request(server).get(path).set("Cookie", cookie),
+    delete: (path: string) => request(server).delete(path).set("Origin", TEST_ORIGIN).set("Cookie", cookie),
   };
+}
+
+/** Sube una imagen como lo hace la app: URL firmada (almacén en memoria), PUT y commit. */
+export async function uploadFile(app: NestExpressApplication, api: ReturnType<typeof client>, id: string, bytes: Uint8Array) {
+  const response = fileUploadResponseSchema.parse(
+    (await api.post("/api/files/upload-url", { id, mimeType: "image/png", size: bytes.byteLength }).expect(200)).body,
+  );
+  if (response.exists) return;
+  const url = new URL(response.url);
+  await request(app.getHttpServer())
+    .put(`${url.pathname}${url.search}`)
+    .set("Origin", TEST_ORIGIN)
+    .set("Content-Type", "image/png")
+    .send(Buffer.from(bytes))
+    .expect(200);
+  await api.post(`/api/files/${id}/commit`).expect(200);
 }

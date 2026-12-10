@@ -1,6 +1,7 @@
 import { type DynamicModule, Module, type OnApplicationShutdown } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { SHARE_TOKEN_HEADER } from "@trazo/shared";
 import { LoggerModule } from "nestjs-pino";
 import { AccountController } from "./account/account.controller.js";
 import type { Auth } from "./auth/auth.js";
@@ -12,12 +13,15 @@ import { HealthController } from "./health/health.controller.js";
 import { BackupsController } from "./backups/backups.controller.js";
 import { BackupsService } from "./backups/backups.service.js";
 import { FilesController } from "./files/files.controller.js";
+import { PublicShareController, ShareController } from "./share/share.controller.js";
+import { ShareService } from "./share/share.service.js";
 import { FilesService } from "./files/files.service.js";
 import { ApiExceptionFilter } from "./http/api-exception.filter.js";
 import { MemoryStorageController } from "./storage/memory-storage.controller.js";
 import type { Storages } from "./storage/create-storages.js";
 import { MaintenanceService } from "./sync/maintenance.service.js";
 import { SyncController } from "./sync/sync.controller.js";
+import { SyncEvents } from "./sync/sync-events.js";
 import { SyncService } from "./sync/sync.service.js";
 import { readAppVersion } from "./version.js";
 
@@ -25,7 +29,12 @@ const HEALTH_PATH = "/api/health";
 const MINUTE_MS = 60_000;
 
 /** Cabeceras con credenciales: nunca deben llegar a los logs. */
-const REDACTED_PATHS = ["req.headers.cookie", "req.headers.authorization", 'res.headers["set-cookie"]'];
+const REDACTED_PATHS = [
+  "req.headers.cookie",
+  "req.headers.authorization",
+  `req.headers["${SHARE_TOKEN_HEADER}"]`,
+  'res.headers["set-cookie"]',
+];
 
 export interface AppDependencies {
   env: Env;
@@ -59,7 +68,7 @@ export class AppModule {
         }),
         ThrottlerModule.forRoot([{ ttl: MINUTE_MS, limit: env.RATE_LIMIT_PER_MINUTE }]),
       ],
-      controllers: [HealthController, AccountController, SyncController, FilesController, BackupsController, MemoryStorageController],
+      controllers: [HealthController, AccountController, SyncController, FilesController, BackupsController, ShareController, PublicShareController, MemoryStorageController],
       providers: [
         { provide: ENV, useValue: env },
         { provide: DATABASE, useValue: database.db },
@@ -71,9 +80,11 @@ export class AppModule {
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
         SessionGuard,
+        SyncEvents,
         SyncService,
         FilesService,
         BackupsService,
+        ShareService,
         MaintenanceService,
       ],
       exports: [ENV, DATABASE, AUTH, SessionGuard],

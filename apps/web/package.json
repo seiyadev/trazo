@@ -1,7 +1,7 @@
 {
   "name": "@trazo/web",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "fonts": "node scripts/copy-excalidraw-fonts.mjs && node scripts/fetch-brand-fonts.mjs",

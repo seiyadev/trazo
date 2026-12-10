@@ -67,7 +67,8 @@ Run from the repo root.
 - `src/lib/excalidraw/commands.ts` — tool/pen-mode commands (future native Pencil bridge).
 - `src/lib/pen/*` — pure pen logic: viewport math, finger gestures, input policy, `PenInputController`, pen flags, hover preview geometry.
 - `src/lib/backup/*` — zip backup / restore from Dexie; the zip format, `.excalidraw` serialization and file names live in `@trazo/shared` (the server writes the same zip).
-- `src/lib/api/backups.ts` — server copies (list, make one now, download URL).
+- `src/lib/api/backups.ts` — server copies (list, make one now, download URL). `src/lib/api/shares.ts` — read-only links (owner calls; public read with `X-Share-Token` and ETag; image URLs).
+- `src/features/share/*` — `/s/:shareId` viewer (lazy, view mode, polling, "Guardar copia") and `ShareBoardDialog` (editor menu "Compartir solo lectura…").
 - `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails, grid focus management.
 - `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
 - `src/features/settings/*` — theme, language, pen settings, storage persistence, backup (+ server copies when signed in), about (+ pending update).
@@ -106,7 +107,7 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock.
 - `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
 - `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
-- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, hourly maintenance (trash expiry, file GC, due backups). `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302. `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
+- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, hourly maintenance (trash expiry, file GC, due backups). `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/share/*` — read-only links: owner `GET/POST /api/shares`, `DELETE /api/shares/:id`; public `GET /api/public/shares/:id` (+ `/files/:fileId` → `{ url }`). `src/links/*` — link ids and HMAC-derived tokens (shares now, rooms later). `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302. `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
 - **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/`. Never edit a shipped migration (same rule as Dexie versions).
 - New protected endpoints use `@UseGuards(SessionGuard)` and scope every query by the session user's id.
 

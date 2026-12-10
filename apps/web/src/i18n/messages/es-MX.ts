@@ -298,6 +298,36 @@ export const esMX = {
     row: { signedOut: "Sin cuenta", unreachable: "Sin conexión", checking: "Cuenta" },
   },
 
+  share: {
+    menu: "Compartir solo lectura…",
+    title: "Compartir solo lectura",
+    detail:
+      "Quien tenga el enlace puede ver este tablero, sin editarlo, y guardar una copia. Ve tus cambios cuando se sincronizan.",
+    signInFirst: "Inicia sesión en Ajustes → Cuenta para compartir tableros.",
+    loading: "Cargando…",
+    notShared: "Este tablero no se está compartiendo.",
+    create: "Crear enlace",
+    creating: "Creando enlace…",
+    link: "Enlace para compartir",
+    copy: "Copiar enlace",
+    copied: "Enlace copiado",
+    copyFailed: "No se pudo copiar. Selecciona el enlace y cópialo a mano.",
+    revoke: "Dejar de compartir",
+    revoked: "El tablero dejó de compartirse",
+    lastUsed: (relative: string) => `Última visita: ${relative}.`,
+    neverUsed: "Nadie lo ha abierto todavía.",
+    failed: "No se pudo completar",
+    viewer: {
+      loading: "Abriendo tablero compartido…",
+      readonly: "Solo lectura",
+      saveCopy: "Guardar copia",
+      copySaved: "Copia guardada en tus tableros",
+      copyFailed: "No se pudo guardar la copia",
+      unavailable: "No se puede abrir este tablero",
+      missingToken: "El enlace está incompleto: falta la parte que va después de #.",
+    },
+  },
+
   serverBackups: {
     title: "Copias en el servidor",
     detail:
@@ -418,6 +448,8 @@ export const esMX = {
     "auth/not-allowed": `Esta cuenta de GitHub no tiene acceso a ${APP_NAME}.`,
     "auth/failed": "No se pudo completar el inicio de sesión.",
     "auth/cancelled": "Se canceló la operación.",
+    "share/not-found": "Este enlace no existe o se dejó de compartir.",
+    "share/board-not-synced": "Este tablero aún no llega al servidor. Espera a que se sincronice y vuelve a intentarlo.",
   },
 
   toast: {

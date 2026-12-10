@@ -1,4 +1,4 @@
-import { ArrowLeft, PenLine, Pencil, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, PenLine, Pencil, Share2, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router";
 
@@ -24,6 +24,7 @@ import { useRemoteChanges } from "@/features/editor/use-remote-changes";
 import { usePenInput } from "@/features/editor/use-pen-input";
 import type { EditorData } from "@/features/editor/load-editor-data";
 import { useDeviceSettings } from "@/features/settings/use-device-settings";
+import { ShareBoardDialog } from "@/features/share/ShareBoardDialog";
 import { EXCALIDRAW_LANG, getMessages, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
@@ -191,6 +192,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [renameOpen, setRenameOpen] = useState(false);
   const [penSettingsOpen, setPenSettingsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [penMode, setPenMode] = useState(data.device.penMode);
   const controllerRef = useRef<SaveController | null>(null);
   const penFlagsRef = useRef<PenFlags>(data.device);
@@ -203,7 +205,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   );
   const hoverOverlayRef = useRef<HTMLDivElement>(null);
 
-  useCanvasViewport(!renameOpen && !penSettingsOpen);
+  useCanvasViewport(!renameOpen && !penSettingsOpen && !shareOpen);
   usePenInput(api, penInputOptions, hoverOverlayRef);
   const libraryAdapter = useMemo(() => createLibraryAdapter(), []);
   useHandleLibrary({ excalidrawAPI: api, adapter: libraryAdapter });
@@ -360,6 +362,9 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
               {t.editor.renameMenu}
             </MainMenu.Item>
           )}
+          <MainMenu.Item icon={<Share2 size={16} strokeWidth={1.75} />} onSelect={() => setShareOpen(true)}>
+            {t.share.menu}
+          </MainMenu.Item>
           <MainMenu.Separator />
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
@@ -435,6 +440,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
 
       <RenameBoardDialog boardId={board.id} title={board.title} open={renameOpen} onOpenChange={setRenameOpen} />
       <PenSettingsDialog open={penSettingsOpen} onOpenChange={setPenSettingsOpen} />
+      <ShareBoardDialog boardId={board.id} open={shareOpen} onOpenChange={setShareOpen} />
       <AlertDialog
         open={blocker.state === "blocked"}
         onOpenChange={(open) => {
