@@ -43,26 +43,26 @@ describe("board query", () => {
   });
 
   it("lists non-deleted boards by last edit", () => {
-    expect(ids(filterBoards(boards, base))).toEqual(["a", "c", "b"]);
+    expect(ids(filterBoards(boards, base, "es-MX"))).toEqual(["a", "c", "b"]);
   });
 
   it("sorts by name (natural, case-insensitive) and by creation", () => {
-    expect(ids(filterBoards(boards, { ...base, sort: "name" }))).toEqual(["b", "c", "a"]);
-    expect(ids(filterBoards(boards, { ...base, sort: "created" }))).toEqual(["b", "c", "a"]);
+    expect(ids(filterBoards(boards, { ...base, sort: "name" }, "es-MX"))).toEqual(["b", "c", "a"]);
+    expect(ids(filterBoards(boards, { ...base, sort: "created" }, "es-MX"))).toEqual(["b", "c", "a"]);
   });
 
   it("filters views", () => {
-    expect(ids(filterBoards(boards, { ...base, view: "favorites" }))).toEqual(["b"]);
-    expect(ids(filterBoards(boards, { ...base, view: "recent" }))).toEqual(["c", "b"]);
-    expect(ids(filterBoards(boards, { ...base, view: "trash" }))).toEqual(["d"]);
+    expect(ids(filterBoards(boards, { ...base, view: "favorites" }, "es-MX"))).toEqual(["b"]);
+    expect(ids(filterBoards(boards, { ...base, view: "recent" }, "es-MX"))).toEqual(["c", "b"]);
+    expect(ids(filterBoards(boards, { ...base, view: "trash" }, "es-MX"))).toEqual(["d"]);
   });
 
   it("filters by folder, no folder, tags (all must match) and query", () => {
-    expect(ids(filterBoards(boards, { ...base, folderId: "f1" }))).toEqual(["a"]);
-    expect(ids(filterBoards(boards, { ...base, folderId: NO_FOLDER }))).toEqual(["c", "b"]);
-    expect(ids(filterBoards(boards, { ...base, tagIds: ["x"] }))).toEqual(["a", "b"]);
-    expect(ids(filterBoards(boards, { ...base, tagIds: ["x", "y"] }))).toEqual(["a"]);
-    expect(ids(filterBoards(boards, { ...base, query: "FLUJO" }))).toEqual(["a"]);
+    expect(ids(filterBoards(boards, { ...base, folderId: "f1" }, "es-MX"))).toEqual(["a"]);
+    expect(ids(filterBoards(boards, { ...base, folderId: NO_FOLDER }, "es-MX"))).toEqual(["c", "b"]);
+    expect(ids(filterBoards(boards, { ...base, tagIds: ["x"] }, "es-MX"))).toEqual(["a", "b"]);
+    expect(ids(filterBoards(boards, { ...base, tagIds: ["x", "y"] }, "es-MX"))).toEqual(["a"]);
+    expect(ids(filterBoards(boards, { ...base, query: "FLUJO" }, "es-MX"))).toEqual(["a"]);
   });
 });
 

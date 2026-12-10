@@ -2,11 +2,13 @@ import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
-/** Aspecto compartido de campo para Input, Textarea y otros controles de texto (DESIGN.md "Input / Textarea"). */
+/** Aspecto compartido de los campos de texto de una línea (DESIGN.md "Input"): píldora de marca. */
 const fieldClass = [
-  "w-full min-w-0 rounded-md border border-border-control bg-bg-sunken px-3 text-body text-fg-default",
-  "placeholder:text-fg-faint outline-hidden transition-colors duration-(--dur-fast) ease-out",
-  "focus:border-accent-bright aria-invalid:border-error",
+  "w-full min-w-0 rounded-control border border-border-control bg-bg-sunken px-4 text-body text-fg-default",
+  "placeholder:text-fg-faint transition-colors duration-(--dur-fast) ease-out",
+  // El cambio de borde solo da ~1:1 en light: el outline es el indicador de foco real (WCAG 2.4.7).
+  "outline-hidden focus-visible:border-accent-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright",
+  "aria-invalid:border-error",
   "disabled:cursor-not-allowed disabled:opacity-40",
 ].join(" ");
 

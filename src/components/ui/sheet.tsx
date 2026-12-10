@@ -5,7 +5,8 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
-import { ModalLayer } from "@/components/ui/layer";
+import { containKeyboard, ModalLayer } from "@/components/ui/layer";
+import { useT } from "@/i18n";
 
 // Radix no tiene Sheet: es un Dialog con el contenido anclado a un borde.
 
@@ -45,7 +46,7 @@ const sheetContentVariants = cva(
       side: {
         /** Sheet inferior para móvil. */
         bottom:
-          "inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl border-t border-border-default pb-[env(safe-area-inset-bottom)] data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
+          "inset-x-0 bottom-0 max-h-[90dvh] rounded-t-card border-t border-border-default pb-[env(safe-area-inset-bottom)] data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
         /** Panel lateral (tablet / escritorio). Entra deslizándose con @starting-style y sale con fundido. */
         right:
           "inset-y-0 right-0 h-dvh w-full max-w-md border-l border-border-default pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[translate] duration-(--dur-slow) ease-out starting:translate-x-full data-[state=closed]:animate-fade-out",
@@ -73,8 +74,10 @@ function SheetContent({
   children,
   side,
   showClose = true,
+  onKeyDown,
   ...props
 }: SheetContentProps) {
+  const t = useT();
   const resolvedSide = side ?? "bottom";
 
   return (
@@ -84,6 +87,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={resolvedSide}
         className={cn(sheetContentVariants({ side: resolvedSide }), contentClassName)}
+        onKeyDown={containKeyboard(onKeyDown)}
         {...props}
       >
         <ModalLayer>
@@ -106,7 +110,7 @@ function SheetContent({
                 data-slot="sheet-close"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Cerrar"
+                aria-label={t.common.close}
                 className={cn(
                   "absolute right-3 bg-bg-elevated",
                   resolvedSide === "bottom" ? "top-3" : "top-[calc(env(safe-area-inset-top)+12px)]",
@@ -146,7 +150,7 @@ function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPr
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn("font-display text-heading-sm text-fg-default", className)}
+      className={cn("font-display text-heading text-fg-default", className)}
       {...props}
     />
   );

@@ -1,234 +1,182 @@
-# Trazo Design System
+# trazo Design System (app)
+
 | | |
 |---|---|
-| **Version** | v2026.11-app |
+| **Version** | v2026.12-app |
 | **Status** | Stable (Dark) · Stable (Light) |
-| **Derived from** | seiyadev Design System v2026.04 via Rinlua (`rinlua-tasks/DESIGN.md`): same palette, type families, tokens and Radix wrappers |
-| **Implementation** | `src/styles/globals.css` (tokens) · `src/components/ui/*` (Radix wrappers) |
+| **Derived from** | trazo brand DS v2026.12 (`../trazo-logo/DESIGN.md`), itself derived from the seiyadev DS v2026.12 |
+| **Implementation** | `src/styles/brand-tokens.css` (brand tokens, generated) · `src/styles/globals.css` (app layer + Tailwind mapping) · `src/components/ui/*` (Radix wrappers) · `src/components/brand/logo.tsx` |
 | **Last updated** | 2026-12-09 |
 
-This document is the single source of truth for the visual design of Trazo's own UI (dashboard, dialogs, editor chrome). The Excalidraw canvas keeps its own UI, themed with the brand violet (see **Excalidraw canvas**). The brand name is defined once, as `APP_NAME` in `src/lib/constants.ts`. Token values in `globals.css` must match the tables below; if they diverge, this document wins.
+This document covers trazo's own UI (dashboard, dialogs, editor chrome). The brand (logo, primitives, type scale) is defined in `trazo-logo` and copied here by `pnpm brand`; this document records how the app consumes it and the few places where the app deliberately differs (**App layer**). The Excalidraw canvas keeps its own UI, themed with the brand violet (see **Excalidraw canvas**).
 
 ---
 
-## How to Use
+## How to use
 
 Components never use hex values or the default Tailwind palette. Every color, radius, shadow and easing comes from a token, consumed through Tailwind utilities generated from `@theme`.
 
 ```tsx
 // ✅ Do
-<div className="bg-surface-2 text-fg-muted border border-border-default rounded-lg" />
+<div className="bg-surface-2 text-fg-muted border border-border-default rounded-2xl" />
 
 // ❌ Don't
 <div className="bg-[#1e1e2d] text-zinc-400 dark:bg-white" />
 ```
 
-- The default Tailwind color palette is removed (`--color-*: initial`), so `bg-red-500` does not exist.
+- The default Tailwind palette is removed (`--color-*: initial`), so `bg-red-500` does not exist.
 - Never use the `dark:` variant. Theme differences live **only** in tokens.
-- Use arbitrary values only for one-off geometry (e.g. `w-[272px]`), never for colors.
+- Arbitrary values only for one-off geometry (`w-[272px]`), never for colors.
+- The name is always lowercase: **trazo**, also at the start of a sentence. It is defined once as `APP_NAME` (`src/lib/constants.ts`).
+
+### Token layers
+
+| Layer | File | Edited by hand? |
+|---|---|---|
+| Brand primitives + semantics (`--violet-600`, `--bg-default`, `--accent-default`, `--brand-symbol`, `--elevation-md`, `--radius-3xl`…) | `src/styles/brand-tokens.css` | **No.** `pnpm brand` copies `trazo-logo/tokens/tokens.css` (set `BRAND_DIR` to point elsewhere). |
+| App layer (`--app-*`): contrast fixes and app-only colors | `globals.css`, `@layer base` | Yes |
+| Tailwind mapping (`--color-bg-default: var(--bg-default)`…) | `globals.css`, `@theme static inline` | Yes |
+
+`tests/brand-tokens.test.ts` checks that every `--color-*` utility points at a variable and that the font and radius values shared with the brand stay identical.
 
 ### Theme contract
 
-Theme is controlled via `data-theme` on `<html>`. The preference lives in `localStorage` (`trazo:theme`, see `THEME_STORAGE_KEY`); an inline script in `index.html` applies it before first paint (no flash).
+`data-theme` on `<html>`; the preference lives in `localStorage` (`trazo:theme`) and an inline script in `index.html` applies it before first paint.
 
 | Preference (`trazo:theme`) | `<html>` attribute | Result |
 |---|---|---|
-| *(missing)* = `auto` | *(no attribute)* | Follows `prefers-color-scheme` |
+| *(missing)* = `auto` | *(none)* | Follows `prefers-color-scheme` |
 | `dark` | `data-theme="dark"` | Dark |
 | `light` | `data-theme="light"` | Light |
 
-`useTheme` (`src/lib/theme.ts`) writes the key, updates the attribute and exposes the resolved theme, which is passed to Excalidraw's `theme` prop. Toggling the theme from Excalidraw's menu updates the same store.
+`useTheme` (`src/lib/theme.ts`) writes the key, sets the attribute, passes the resolved theme to Excalidraw and keeps both `<meta name="theme-color">` tags in step with `--bg-default`, so the system bar follows the theme chosen in the app.
+
+### Language contract
+
+All UI copy lives in `src/i18n/messages` (`es-MX.ts` is the source and defines the `Messages` type; `en-US.ts` must match it). Components use `useT()`, non-React modules `getMessages()`. ESLint rejects JSX text and literal `aria-label`/`title`/`placeholder`/`alt` outside `src/i18n`.
+
+| Preference (`trazo:lang`) | Result |
+|---|---|
+| *(missing)* = `auto` | First supported language in `navigator.languages`: `es*` → `es-MX`, `en*` → `en-US`, anything else → `en-US` |
+| `es-MX` / `en-US` | That language |
+
+- The inline script in `index.html` sets `<html lang>` before first paint; the store keeps it updated (WCAG 3.1.1).
+- Excalidraw has neither locale and silently falls back to English for unknown codes: `EXCALIDRAW_LANG` maps `es-MX` → `es-ES`, `en-US` → `en`.
+- Dates, numbers, plurals, lists and sorting use `Intl` with the active locale (`src/lib/format.ts`, `src/i18n/plural.ts`).
+- `src/lib` holds no UI copy: expected failures throw `AppError` codes (`src/lib/errors.ts`) that `errorMessage()` translates. Unknown errors show a generic translated message, never a raw English one.
+- Text stored in the database (the default "Untitled" title, the "(copy)" suffix) uses the language active when the board is created; it is not re-translated later.
+- Spanish copy is Mexican: *tablero*, *respaldo* (not *backup*), *biblioteca* (not *librería*), *agregar* (not *añadir*).
 
 ---
 
 ## Fonts
 
-Three variable families, self-hosted with `@fontsource-variable/*` (imported in `globals.css`), so the app works offline. Wired into Tailwind's `font-*` utilities in `@theme`.
+| Family | Utility | Role | Source |
+|---|---|---|---|
+| **Chillax** 600/700 | `font-display` | Page, dialog and board titles | Fontshare, downloaded by `pnpm fonts` into `public/brand-fonts/` (gitignored: the ITF FFL licence allows self-hosting, not redistribution). `pnpm build` fails without them. |
+| **General Sans** 400/500 | `font-body` (default) | Body text, inputs, Excalidraw's `--ui-font` | Same as Chillax |
+| **Geist Mono** 400/500 | `font-mono` | Buttons, controls, labels, counters | `@fontsource/geist-mono` |
 
-| Family | Utility | Role |
-|---|---|---|
-| **Space Grotesk** | `font-display` | Page titles, board titles, wordmark |
-| **Inter** | `font-body` (default on `body`) | Body text, inputs, Excalidraw's UI font (`--ui-font`) |
-| **JetBrains Mono** | `font-mono` | Buttons, labels, chips, counters, eyebrows |
+All are `font-display: swap` and precached by the service worker, so the app works offline.
 
 ---
 
 ## Color
 
-Colors are split into **primitives** (raw ramps, only used to author tokens) and **semantic tokens** (named by intent, theme-aware). Components use semantic tokens only.
-
-### Primitives
-
-#### Violet: brand / accent
-
-| Primitive | Hex |
-|---|---|
-| `violet/50` | `#f6f3ff` |
-| `violet/100` | `#ede8fe` |
-| `violet/200` | `#dcd6fd` |
-| `violet/300` | `#c4b5fd` |
-| `violet/400` | `#a78bfa` |
-| `violet/500` | `#8c63ed` |
-| `violet/600` | `#754cd7` |
-| `violet/700` | `#5e39b7` |
-| `violet/800` | `#3f248e` |
-| `violet/900` | `#2a1561` |
-| `violet/950` | `#190a3b` |
-
-#### Ink: neutrals with a slight violet cast
-
-| Primitive | Hex |
-|---|---|
-| `ink/0` | `#fafafd` |
-| `ink/50` | `#f4f4f9` |
-| `ink/100` | `#ebebf4` |
-| `ink/200` | `#dbdbe8` |
-| `ink/300` | `#b8b8c8` |
-| `ink/400` | `#888899` |
-| `ink/500` | `#636378` |
-| `ink/600` | `#47475e` |
-| `ink/700` | `#2e2e42` |
-| `ink/800` | `#1e1e2d` |
-| `ink/900` | `#14141f` |
-| `ink/950` | `#0d0d15` |
-
-#### Lime: signal only
-
-| Primitive | Hex |
-|---|---|
-| `lime/400` | `#a3e635` |
-| `lime/500` | `#84cc0d` |
-
----
+Primitives (violet, ink, cream, status ramps) and their hex values are documented in the brand DS. Components only use the semantic utilities below.
 
 ### Semantic tokens
 
-| Token | Utility examples | Dark | Light | Usage |
-|---|---|---|---|---|
-| `--color-bg-default` | `bg-bg-default` | `#0d0d15` | `#fafafd` | Page background, board canvas |
-| `--color-bg-elevated` | `bg-bg-elevated` | `#14141f` | `#fafafd` | Dialogs, sheets, popovers, menus |
-| `--color-bg-sunken` | `bg-bg-sunken` | `#0d0d15` | `#f4f4f9` | Inputs, textareas, code blocks |
-| `--color-surface-1` | `bg-surface-1` | `#14141f` | `#fafafd` | List columns, app header |
-| `--color-surface-2` | `bg-surface-2` | `#1e1e2d` | `#f4f4f9` | Cards, board tiles, menu item hover |
-| `--color-surface-3` | `bg-surface-3` | `#2e2e42` | `#ebebf4` | Hover / pressed states |
-| `--color-fg-default` | `text-fg-default` | `#f4f4f9` | `#0d0d15` | Primary text |
-| `--color-fg-muted` | `text-fg-muted` | `#b8b8c8` | `#47475e` | Secondary text |
-| `--color-fg-subtle` | `text-fg-subtle` | `#888899` | `#636378` | Tertiary text, icons |
-| `--color-fg-faint` | `text-fg-faint` | `#636378` | `#888899` | Placeholders, disabled (decorative only, < 4.5:1) |
-| `--color-accent` | `bg-accent` `text-accent` | `#754cd7` | `#5e39b7` | Primary buttons, links, selection |
-| `--color-accent-hover` | `bg-accent-hover` | `#5e39b7` | `#754cd7` | Hover of accent fills (darker in dark mode so light text keeps AA) |
-| `--color-accent-fg` | `text-accent-fg` | `#fafafd` | `#fafafd` | Text/icons on accent fills |
-| `--color-accent-bright` | `ring-accent-bright` | `#a78bfa` | `#8c63ed` | Focus rings, drop indicators |
-| `--color-accent-strong` | `text-accent-strong` | `#c4b5fd` | `#5e39b7` | Accent text on neutral backgrounds |
-| `--color-accent-bg` | `bg-accent-bg` | `#2a1561` | `#f6f3ff` | Tinted backgrounds (selected filter, drop zone) |
-| `--color-signal` | `bg-signal` | `#a3e635` | `#84cc0d` | Realtime "connected" dot only |
-| `--color-border-default` | `border-border-default` | `#1e1e2d` | `#dbdbe8` | Standard borders (also the global default border color) |
-| `--color-border-strong` | `border-border-strong` | `#2e2e42` | `#b8b8c8` | Outline buttons, card hover |
-| `--color-border-faint` | `border-border-faint` | `#14141f` | `#ebebf4` | Subtle dividers |
-| `--color-border-control` | `border-border-control` | `#707088` | `#7a7a8c` | Boundaries of form controls (inputs, textareas, selects, checkboxes, radios, switches): ≥ 3:1 on every surface (WCAG 1.4.11) |
+| Utility | Brand variable | Usage |
+|---|---|---|
+| `bg-bg-default` / `-elevated` / `-sunken` | `--bg-*` | Page; dialogs, menus; inputs |
+| `bg-surface-1` / `-2` / `-3` | `--surface-*` | Cards; placeholders, hover; pressed |
+| `text-fg-default` / `-muted` / `-subtle` / `-faint` | `--fg-*` | Text. `fg-faint` < 4.5:1: placeholders and disabled only |
+| `bg-accent`, `text-accent-fg` | `--accent-default`, `--fg-on-accent` | Primary buttons |
+| `bg-accent-hover` | `--app-accent-hover` | See **App layer** |
+| `outline-accent-bright`, `text-accent-strong`, `bg-accent-bg`, `border-accent-border` | `--accent-*` | Focus, accent text, selected backgrounds |
+| `fill-brand-symbol` / `-symbol-fold` / `-symbol-overlap` / `fill-brand-wordmark` | `--brand-*` | Logo only |
+| `border-border-default` / `-strong` / `-faint` | `--border-*` | Structure |
+| `border-border-control` | `--app-border-control` | Form control boundaries |
+| `text-error`, `text-warning`, `text-success` (+ `-bg`) | `--app-*` / `--status-*` | Status |
+| `text-info`, `bg-info-bg`, `bg-signal` | `--status-*` | Status |
 
-> **Changes from seiyadev DS:**
-> - Primary buttons used dark text on violet (3.6:1, fails WCAG AA). This app adds `--color-accent-fg` (light text): 5.3:1 on `#754cd7`, 7.3:1 on `#5e39b7`.
-> - Dark `--color-accent-hover` is `violet/700` (`#5e39b7`, 7.3:1 with light text) instead of `violet/500` (3.9:1): the button darkens on hover in dark mode.
-> - `--color-border-control` is new: `border-default` (~1.2:1) made input boundaries invisible.
+### App layer (differences with the brand)
 
-### Status
-
-| Token | Dark | Light | Usage |
+| Token | Dark | Light | Why |
 |---|---|---|---|
-| `--color-error` | `#f87171` | `#b91c1c` | Destructive actions, overdue due dates, validation |
-| `--color-error-bg` | `#2d0f0f` | `#fef2f2` | Error toast / alert background |
-| `--color-warning` | `#fbbf24` | `#b45309` | Due soon (< 24h) |
-| `--color-warning-bg` | `#2d1f08` | `#fffbeb` | Warning background |
-| `--color-success` | `#4ade80` | `#15803d` | Due date completed, checklist done |
-| `--color-success-bg` | `#0b2414` | `#f0fdf4` | Success background |
-| `--color-info` | `#60a5fa` | `#2563eb` | Informational text |
-| `--color-info-bg` | `#0c1a2e` | `#eff6ff` | Info background |
-
-> Light `warning` changed from `#d97706` (3.1:1) to `#b45309` (4.8:1), and light `error` from `#dc2626` (4.4:1 on `error-bg`) to `#b91c1c` (5.9:1), so both pass AA as text on their tinted backgrounds.
+| `accent-hover` | violet.700 | violet.600 | The brand hover (violet.500) gives 3.9:1 with light text; the app darkens on hover so buttons keep AA |
+| `border-control` | `#707088` | `#7a7a8c` | `border-default` (~1.2:1) makes inputs invisible; controls need ≥ 3:1 (WCAG 1.4.11) |
+| `error` | red.400 | `#b91c1c` | Brand light red.600 is 4.4:1 on `error-bg` |
+| `warning` | amber.400 | `#b45309` | Brand light amber.600 is 3.1:1 |
+| `success` / `success-bg` | `#4ade80` / `#0b2414` | `#15803d` / `#f0fdf4` | No success status in the brand |
+| `label-*` | see below | | Tag palette (app-only) |
 
 ### Label palette
 
-The ten label colors, used by Trazo's **tags** (global, shared by every board): one color from this palette (or a custom hex, see below) plus a name. `tags.color` stores the palette key or the hex.
+Tags (global, shared by every board) use one of ten palette keys or a custom hex. Each key has `--color-label-{key}` (fill) and `--color-label-{key}-fg` (text, `ink.950` except `black` in light). Dark uses the 400 step, light the 500 step; all text pairs are ≥ 4.8:1.
 
-Each color has two tokens: `--color-label-{key}` (chip fill) and `--color-label-{key}-fg` (text on the chip). Dark uses the 400 step, light uses the 500 step. All text pairs are ≥ 4.8:1.
+| Key | Dark fill | Light fill |
+|---|---|---|
+| `green` | `#4ade80` | `#22c55e` |
+| `yellow` | `#facc15` | `#eab308` |
+| `orange` | `#fb923c` | `#f97316` |
+| `red` | `#f87171` | `#ef4444` |
+| `purple` | `#c084fc` | `#a855f7` |
+| `blue` | `#60a5fa` | `#3b82f6` |
+| `sky` | `#38bdf8` | `#0ea5e9` |
+| `lime` | `#a3e635` | `#84cc16` |
+| `pink` | `#f472b6` | `#ec4899` |
+| `black` (shown as gray) | ink.400 / fg ink.950 | ink.600 / fg ink.0 |
 
-| Key | Dark fill | Dark fg | Light fill | Light fg |
-|---|---|---|---|---|
-| `green` | `#4ade80` | `#0d0d15` | `#22c55e` | `#0d0d15` |
-| `yellow` | `#facc15` | `#0d0d15` | `#eab308` | `#0d0d15` |
-| `orange` | `#fb923c` | `#0d0d15` | `#f97316` | `#0d0d15` |
-| `red` | `#f87171` | `#0d0d15` | `#ef4444` | `#0d0d15` |
-| `purple` | `#c084fc` | `#0d0d15` | `#a855f7` | `#0d0d15` |
-| `blue` | `#60a5fa` | `#0d0d15` | `#3b82f6` | `#0d0d15` |
-| `sky` | `#38bdf8` | `#0d0d15` | `#0ea5e9` | `#0d0d15` |
-| `lime` | `#a3e635` | `#0d0d15` | `#84cc16` | `#0d0d15` |
-| `pink` | `#f472b6` | `#0d0d15` | `#ec4899` | `#0d0d15` |
-| `black` | `#888899` | `#0d0d15` | `#47475e` | `#fafafd` |
-
-- Default labels on a new board: `green`, `yellow`, `orange`, `red`, `purple`, `blue` (unnamed).
-
-#### Custom label colors
-
-Besides the ten palette keys, a label can use a custom color: a lowercase `#rrggbb` (DB check: palette key or `^#[0-9a-f]{6}$`). It is chosen in the label editor ("Custom" swatch → native color picker + hex field; `#rgb` shorthand and uppercase are normalized).
-
-- **Same fill in both themes.** It is user data, so it is the one documented exception to "no hex in components" (applied as an inline style by `LabelChip`).
-- **Text is automatic:** `#000000` or `#ffffff`, whichever contrasts more (`readableTextOn` in `src/lib/labels/colors.ts`). Pure black/white guarantee ≥ 4.58:1 on any fill; the ink tokens would drop to ~4.3:1 on mid-tone fills.
-- Keeps the `--label-ring` inset ring, so very light fills stay visible in light mode.
-- Sorting: palette labels first in palette order, then custom ones.
-- Unnamed custom labels are announced as "Custom #rrggbb label".
-- In light mode, light fills (yellow, lime, green) have low contrast against surfaces, so chips get a 1px inset ring: `--label-ring` (`transparent` dark, `rgb(13 13 21 / 0.12)` light).
-- Color is never the only signal when a label has a name: the name is always rendered on the expanded chip and in the filter list.
+- **Custom colors:** a lowercase `#rrggbb`, the same fill in both themes (user data: the documented exception to "no hex in components", applied inline by `LabelChip`). Text is `#000` or `#fff`, whichever contrasts more (`readableTextOn`).
+- In light mode chips get a 1px inset `--label-ring` so light fills stay visible.
+- Color is never the only signal: a named tag always shows its name; color-only chips have an accessible name ("Etiqueta Morado").
 
 ---
 
 ## Typography
 
-| Style | Utility | Family | Weight | Size / line-height | Tracking | Usage |
-|---|---|---|---|---|---|---|
-| `heading` | `text-heading` | Space Grotesk | 700 | 24px / 1.2 | −0.01em | Page and board titles |
-| `heading-sm` | `text-heading-sm` | Space Grotesk | 500 | 16px / 1.3 | 0 | List titles, dialog titles, section headings |
-| `body` | `text-body` | Inter | 400 | 16px / 1.6 | 0 | Markdown body, inputs (16px prevents iOS zoom) |
-| `body-sm` | `text-body-sm` | Inter | 400–500 | 14px / 1.45 | 0 | Card titles, comments, menu items |
-| `mono` | `text-mono` | JetBrains Mono | 500 | 13px / 1.4 | 0 | Buttons, CTAs |
-| `mono-sm` | `text-mono-sm` | JetBrains Mono | 400 | 11px / 1.4 | +0.04em | Eyebrows (uppercase), badges, counters, label names |
-| `wordmark` | `text-wordmark` | Space Grotesk | 700 | 15px / 1.3 | 0 | `APP_NAME` wordmark |
+| Utility | Family | Weight | Size / line-height | Tracking | Usage |
+|---|---|---|---|---|---|
+| `text-heading-lg` | Chillax | 700 | 24 / 1.25 | −0.24px | Page `<h1>`, dialog titles |
+| `text-heading` | Chillax | 600 | 18 / 1.35 | 0 | Card titles, empty states |
+| `text-body` | General Sans | 400 | 16 / 1.6 | 0 | Body, **every input** (16px prevents iOS zoom) |
+| `text-body-sm` | General Sans | 400 | 14 / 1.55 | 0 | Descriptions, menu items, sidebar |
+| `text-caption` | General Sans | 400 | 12 / 1.5 | 0 | Field help and errors |
+| `text-mono` | Geist Mono | 400 | 13 / 1.5 | 0 | Technical values |
+| `text-mono-md` | Geist Mono | 500 | 13 / 1.4 | 0 | Highlighted values |
+| `text-control` | Geist Mono | 500 | 12 / 1.5 | 0.5px | Buttons, toggles, skip link |
+| `text-label` | Geist Mono | 400 | 11 / 1.4 | 0.44px | Eyebrows (uppercase), counters, dates, chips |
 
-The seiyadev `display` (84px), `display-md` (48px) and `body-lg` styles are dropped: this is an app, not a marketing site.
-
-> `cn()` is configured with these custom sizes (`extendTailwindMerge`). Without that, `cn("text-fg-muted", "text-mono-sm")` would drop the color class.
+The brand's `display`, `display-md` and `body-lg` are not used: this is an app, not a marketing site. `cn()` knows these sizes (`extendTailwindMerge` in `src/lib/cn.ts`); without that, `cn("text-fg-muted", "text-label")` would drop the color.
 
 ---
 
 ## Spacing
 
-The 4px grid maps 1:1 onto Tailwind's default spacing scale (`--spacing: 0.25rem`): `p-1` = 4px, `gap-3` = 12px, `px-5` = 20px. There are no separate `--space-*` tokens. Every gap, padding and margin is a multiple of 4px; 2px (`0.5`) and 6px (`1.5`) are allowed only inside dense controls (chips, menu items).
+The 4px grid maps 1:1 onto Tailwind's spacing scale (`p-1` = 4px). Every gap, padding and margin is a multiple of 4px; 2px and 6px only inside dense controls (chips, menu items).
 
 ---
 
 ## Border radius
 
-| Token | Utility | Value | Typical use |
-|---|---|---|---|
-| `--radius-xs` | `rounded-xs` | 2px | Label bars (collapsed) |
-| `--radius-sm` | `rounded-sm` | 4px | Label chips, badges, checkboxes |
-| `--radius-md` | `rounded-md` | 8px | Buttons, inputs, cards, menu items |
-| `--radius-lg` | `rounded-lg` | 12px | List columns, board tiles, popovers |
-| `--radius-xl` | `rounded-xl` | 16px | Dialogs (desktop) |
-| `--radius-2xl` | `rounded-2xl` | 24px | Bottom sheets (top corners) |
-| `--radius-full` | `rounded-full` | 9999px | Avatars, pills, tab indicators |
+| Utility | Value | Use |
+|---|---|---|
+| `rounded-control` | 9999px | Buttons, toggles, inputs, chips, tooltips, sidebar items |
+| `rounded-card` | 36px | Dialogs (≥ `md`), sheet top corners, drop zone |
+| `rounded-2xl` | 24px | Board cards, menus, popovers, toasts, banners, dialogs on phones |
+| `rounded-xl` | 16px | Menu items |
+| `rounded-media` | 12px | Thumbnails |
+| `rounded-full` | 9999px | Swatches, round icon buttons |
+
+**Concentric rule:** outer radius = inner radius + padding. A board card is `rounded-2xl` (24) with `p-3` (12) around a `rounded-media` (12) thumbnail; 36px looks wrong on a 220px card, so `rounded-card` is kept for large surfaces.
 
 ---
 
 ## Elevation & shadow
 
-Shadows communicate Z-position and are used only when an element overlaps content. The color part is a per-theme variable, because Tailwind inlines the shadow value at build time.
-
-| Token | Utility | Value | Shadow color (dark / light) | Usage |
-|---|---|---|---|---|
-| `--shadow-sm` | `shadow-sm` | `0 1px 3px var(--shadow-color-sm)` | `rgb(0 0 0/.25)` / `rgb(0 0 0/.10)` | Cards at rest |
-| `--shadow-md` | `shadow-md` | `0 4px 16px var(--shadow-color-md)` | `rgb(0 0 0/.30)` / `rgb(0 0 0/.15)` | Popovers, menus, lifted card |
-| `--shadow-lg` | `shadow-lg` | `0 8px 32px var(--shadow-color-lg)` | `rgb(0 0 0/.40)` / `rgb(0 0 0/.20)` | Dialogs, drag preview |
+Shadows only for content that overlaps: `shadow-sm` (cards at rest, tooltips), `shadow-md` (menus, popovers), `shadow-lg` (dialogs). Values come from the brand's `--elevation-*`, which already change per theme.
 
 ---
 
@@ -236,52 +184,19 @@ Shadows communicate Z-position and are used only when an element overlaps conten
 
 | Token | Value | Usage |
 |---|---|---|
-| `--dur-fast` | 160ms | Hover fills, chip toggles |
-| `--dur-base` | 240ms | Popovers, dialogs, list reflow |
+| `--dur-fast` | 160ms | Hover fills, toggles |
+| `--dur-base` | 240ms | Popovers, dialogs |
 | `--dur-slow` | 480ms | Sheet entrances |
-| `--ease-out` (`ease-out`) | `cubic-bezier(0.22, 1, 0.36, 1)` | Default |
-| `--ease-in-out` (`ease-in-out`) | `cubic-bezier(0.65, 0, 0.35, 1)` | Balanced transitions |
-| `--ease-spring` (`ease-spring`) | `cubic-bezier(0.34, 1.56, 0.64, 1)` | Card lift, swipe snap-back |
+| `ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | Default |
+| `ease-spring` | `cubic-bezier(0.34, 1.56, 0.64, 1)` | Swipe snap-back |
 
-Usage in Tailwind: `transition-colors duration-(--dur-fast) ease-out`.
-
-`prefers-reduced-motion: reduce`: CSS animations and transitions collapse to 1ms with a single iteration (skeletons use `motion-safe:animate-pulse`), lift scale and drag-preview rotation are removed (`motion-reduce:`), and scrolling from JS (`scrollIntoView`, auto-scroll paging) uses `behavior: "auto"`.
+With `prefers-reduced-motion: reduce` animations collapse to a fade; spinners and skeletons use `motion-safe:`.
 
 ---
 
 ## Z-index
 
-| Token | Value | Usage |
-|---|---|---|
-| `--z-base` | 0 | Normal flow |
-| `--z-raised` | 10 | Lifted card, sticky list header |
-| `--z-sticky` | 50 | App header, mobile list tabs |
-| `--z-dropdown` | 100 | Popovers, menus, tooltips (inside a dialog/sheet they use `--z-modal`) |
-| `--z-overlay` | 300 | Dialog / sheet backdrop |
-| `--z-modal` | 400 | Dialogs, sheets |
-| `--z-toast` | 500 | Toasts |
-| `--z-drag` | 600 | Drag preview layer (above everything) |
-
-Usage: `z-(--z-modal)`.
-
-> **Change from seiyadev DS:** `--z-sticky` was 200, above `--z-dropdown` (100), so menus opened from the sticky header rendered under it. Sticky is now 50.
-
----
-
-## Tailwind v4 mapping
-
-`src/app/globals.css` declares every semantic token inside `@theme static` (dark values), resets the default namespaces with `initial`, and overrides colors and shadow colors for light mode inside `@layer base`. Utilities follow Tailwind's namespace rules:
-
-| Namespace | Example tokens | Example utilities |
-|---|---|---|
-| `--color-*` | `--color-surface-2`, `--color-label-red` | `bg-surface-2`, `text-fg-muted`, `border-border-strong`, `ring-accent-bright`, `bg-label-red text-label-red-fg` |
-| `--font-*` | `--font-display` | `font-display`, `font-body`, `font-mono` |
-| `--text-*` | `--text-body-sm` | `text-body-sm`, `text-mono-sm` |
-| `--radius-*` | `--radius-lg` | `rounded-lg` |
-| `--shadow-*` | `--shadow-md` | `shadow-md` |
-| `--ease-*` | `--ease-spring` | `ease-spring` |
-| `--breakpoint-*` | `--breakpoint-2xl: 90rem` | `2xl:` |
-| other (`--dur-*`, `--z-*`) | plain CSS variables | `duration-(--dur-fast)`, `z-(--z-modal)` |
+`--z-base` 0 · `--z-raised` 10 · `--z-sticky` 50 · `--z-dropdown` 100 (inside a modal: `--z-modal`, via `useFloatingLayer`) · `--z-overlay` 300 · `--z-modal` 400 · `--z-toast` 500 (also the skip link). Usage: `z-(--z-modal)`.
 
 ---
 
@@ -289,107 +204,104 @@ Usage: `z-(--z-modal)`.
 
 | Name | Value | Layout |
 |---|---|---|
-| base | < 768px | Phone / iPad Split View: sidebar becomes a sheet, grid 1–2 columns |
-| `md` | 768px | Tablet: sidebar docked (240px), grid auto-fills ≥ 220px cards |
-| `lg` | 1024px | Desktop |
-| `xl` / `2xl` | 1280 / 1440px | Wide; grid keeps auto-filling |
+| base | < 768px | Sidebar becomes a left sheet; header actions become icon-only |
+| `md` | 768px | Sidebar docked (240px); grid auto-fills ≥ 220px cards |
+| `lg` / `xl` / `2xl` | 1024 / 1280 / 1440px | Grid keeps auto-filling |
 
-- Every page is `h-dvh` (on `#root`) and respects safe areas (`env(safe-area-inset-*)`).
-- Layouts must work from **320px** wide (iPad Split View / Stage Manager).
+Every page respects safe areas and works from **320px** wide (iPad Split View / Stage Manager).
+
+---
+
+## Logo
+
+`src/components/brand/logo.tsx` draws the brand SVGs inline so their fills follow the theme:
+
+- `Isologo` (symbol + wordmark, default `h-7` ≈ 110px wide; never below the 96px minimum) in the sidebar and Excalidraw's welcome screen.
+- `Isotipo` (symbol only, default `h-8`; ≥ 32px in color).
+- `role="img"` + `aria-label="trazo"`, or `decorative` (`aria-hidden`) when the surrounding link already carries the name.
+- Favicons, PWA icons and `og.png` come from `trazo-logo/web` (`pnpm brand`); never redraw them by hand.
 
 ---
 
 ## Iconography
 
-[Lucide](https://lucide.dev) via `lucide-react`.
-
-- 16px inside buttons and menu items (including `sm` buttons), 20px for standalone `icon` buttons, 14px inside chips and small inline controls, 12px (stroke 2) for card-front badges. Stroke width 1.75.
-- Status is never shown by color alone: favorites use a filled vs outlined `Star`, the performance notice pairs `Gauge` with text, save status pairs an icon with "Guardado" / "Guardando…".
-- Color inherits `currentColor`, normally `text-fg-subtle`, or `text-fg-default` on hover.
-- Every icon-only control has an accessible name (`aria-label`, or `AccessibleIcon` from Radix).
-
----
-
+[Lucide](https://lucide.dev), stroke 1.75: 16px in buttons and menu items, 20px for standalone icon buttons, 14px in chips and small controls. Icons are `aria-hidden`; every icon-only control has an accessible name. Status is never color alone (filled vs outlined star, `Gauge` + text, save icon + text).
 
 ---
 
 ## Radix wrapper rules
 
-All primitives come from the unified `radix-ui` package and are wrapped in `src/components/ui/<primitive>.tsx` (copied from Rinlua). App code imports from `@/components/ui/*`, never from `radix-ui` directly.
+All primitives come from `radix-ui`, wrapped in `src/components/ui/<primitive>.tsx`. App code never imports `radix-ui` directly.
 
-1. **Signature:** `function X({ className, ...props }: React.ComponentProps<typeof P.Root>)`. React 19 refs are props, so there is no `forwardRef`.
-2. **Styling:** merge classes with `cn(base, className)`. Tokens only. Variants use `cva`.
-3. **Slots:** every rendered part gets `data-slot="<primitive>-<part>"` for targeted styling and tests.
-4. **State styling** uses Radix data attributes: `data-[state=open]:`, `data-[highlighted]:`, `data-[disabled]:`.
-5. **Portals:** overlay parts render inside `Portal` and use the z-index tokens. Floating content opened inside a dialog uses `ModalLayer` / `useFloatingLayer` (`layer.tsx`).
-6. **Focus:** `focus-visible:outline-2 outline-offset-2 outline-accent-bright` on every interactive part.
-7. **Copy, don't fork:** when Rinlua improves a wrapper, copy it over; Trazo-only changes are the Spanish labels and the 44px touch targets.
+1. `function X({ className, ...props }: React.ComponentProps<typeof P.Root>)`; React 19 refs are props.
+2. Classes merge with `cn(base, className)`; variants use `cva`; tokens only.
+3. Every part gets `data-slot="<primitive>-<part>"`.
+4. State styling through Radix data attributes (`data-[state=checked]:`).
+5. Overlays render in a portal with the z-index tokens; floating content inside a modal uses `ModalLayer`.
+6. Focus: `focus-visible:outline-2 outline-offset-2 outline-accent-bright` on every interactive part.
+7. Built-in labels ("Cerrar", toast region) come from `useT()`.
+8. Modal content (`DialogContent`, `AlertDialogContent`, `SheetContent`) stops keyboard events from bubbling (`containKeyboard`), so keys pressed in a dialog never reach Excalidraw's document shortcuts behind it.
 
 ---
 
 ## Components
 
 ### Button
+Pill (`rounded-control`), `text-control`. Variants `primary`, `outline` (2px `border-strong` ring, the brand ghost), `ghost`, `danger`; sizes `sm` 32px, `md` 40px, `icon` 36px, `icon-sm` 32px. On coarse pointers an `::after` extends the hit area to ≥ 44px. Busy buttons use `aria-disabled` (they keep focus) and change their label ("Descargando…").
 
-- Variants `primary`, `outline`, `ghost`, `danger`; sizes `sm` (32px), `md` (40px), `icon` (36px), `icon-sm` (32px).
-- On touch screens (`pointer-coarse`) an `::after` extends every button's hit area to **≥ 44px** without changing the layout (iPad HIG).
-- Labels in `font-mono text-mono`; icons 16px, stroke 1.75.
+### Toggle / ToggleGroup
+Pill segments. The pressed state adds `bg-accent-bg text-accent-strong` and a 2px inset `accent-bright` ring (non-color cue).
 
-### Input
+### Input and `Field`
+`fieldClass`: pill, `h-11`, `text-body`, `border-control`, visible 2px focus outline, `aria-invalid:border-error`. Wrap every form control in `Field` (label, help, error wired with `aria-describedby`/`aria-invalid`). Forms validate on submit, move focus to the first invalid field and never leave the submit button disabled without saying why.
 
-- `fieldClass` from `input.tsx`: `border-border-control` (≥ 3:1 on every surface), focus ring `accent-bright`.
+### RadioGroup
+Radix roving focus (one tab stop, arrow keys). With children it only adds behavior (tag color swatches: the checked swatch gets a 2px ring); without children it draws the standard circle.
 
 ### Switch
+In settings rows the whole row is a `<label>` of at least 44px; the switch is named by the title and described by the description.
 
-`src/components/ui/switch.tsx` (from Rinlua). On coarse pointers an `after` pseudo-element extends the hit area to 44px. In settings rows, the whole row is a `<label>` of at least 44px (`min-h-11`); the switch takes its name from the title (`aria-labelledby`) and its description via `aria-describedby`.
+### Dialog / AlertDialog / Sheet
+`rounded-2xl` on phones, `rounded-card` from `md`, padding 24/32. Every dialog has a title and a description. Confirmations of destructive actions use `danger`.
 
-### Dialog / Popover / Menu / Toast
+### Menus
+`DropdownMenu` and `ContextMenu` share `menu-styles.ts`: `rounded-2xl` content, `rounded-xl` items, items ≥ 44px on coarse pointers. **No hover-only actions:** everything in a card's context menu is also in its ⋯ button.
 
-- Same as Rinlua: `DialogContent` (sizes, close button "Cerrar"), `DropdownMenu` and `ContextMenu` share `menu-styles.ts`, toasts via `toast({ title, description, variant, action })` with `<Toaster />` mounted once in `RootLayout`.
-- **No hover-only actions.** Every action reachable from a card's context menu is also in its ⋯ menu button (touch has no right click; long-press is reserved).
+### Toast
+`toast({ title, description, variant, action, duration, persistent })`. Errors and warnings are `foreground` (interrupt the screen reader); confirmations are `background`. Default 5s; 10s for errors, warnings and any toast with an action. `persistent` ignores Escape (update available, unsaved changes). Several failures in one operation become one toast.
 
 ### Tag chip (`LabelChip`)
-
-- Fill `bg-label-{key}`, text `text-label-{key}-fg`, `text-mono-sm`, radius `sm`, padding `px-2 py-0.5`, ring `--label-ring`.
-- Custom hex tags keep the same fill in both themes; text is `readableTextOn(hex)` (`src/lib/labels/colors.ts`).
-- Tags are global (shared by every board), unlike Rinlua's per-board labels.
+`bg-label-{key} text-label-{key}-fg`, `text-label`, pill. `size="bar"` is the collapsed color bar. `decorative` hides it from assistive tech when the name is already next to it.
 
 ### Board card
+`rounded-2xl`, `p-3`, `bg-surface-1`, `border-default` → `border-strong` on hover/focus. Thumbnail `aspect-[4/3] rounded-media`: the PNG on the board's own canvas color (inline, user data), with `excalidraw-dark-filter` in dark theme; plain `bg-surface-2` while there is none. Title `font-display text-heading` (`<h2>`), meta `text-label text-fg-subtle`. Star (fixed name + `aria-pressed`) and ⋯ menu always visible.
 
-- Surface `bg-surface-1`, border `border-border-default`, radius `lg`, hover/focus `border-border-strong` + `shadow-sm`.
-- Thumbnail area `aspect-[4/3]`, `bg-surface-2` while there is no thumbnail. The PNG is rendered in light mode on the board's own canvas color, which also fills the area around it (inline style: user data, like custom tag colors). In the dark theme the whole area gets the `excalidraw-dark-filter` utility (`invert(93%) hue-rotate(180deg)`, the same filter Excalidraw applies to its canvas).
-- Title `font-display text-heading-sm` (1 line, ellipsis), meta `font-mono text-mono-sm text-fg-subtle` (relative date via `Intl.RelativeTimeFormat("es")`).
-- Favorite star (`Star`, filled `text-warning` when on) and ⋯ menu are always visible (not on hover).
-- Performance notice: `Gauge` icon + "Muchos trazos" chip in `text-warning` when `freedrawCount ≥ FREEDRAW_WARN_THRESHOLD`.
+### Skip link and skeleton
+`SkipLink` is visually hidden until focused, then a pill at the top left ("Saltar a los tableros"). While boards load the grid shows `motion-safe:animate-pulse` placeholders inside `aria-busy`, with a hidden status message.
 
 ---
 
 ## Excalidraw canvas
 
-- Excalidraw keeps its own UI. Brand violet replaces Excalidraw's `#6965db` through `--color-primary*`, `--color-surface-primary-container` and `--color-selection` (light on `.excalidraw`, dark on `.excalidraw.theme--dark`, prefixed with `:root` to beat the package CSS that loads later).
-- `--ui-font` is Inter.
-- Editor chrome (title button, save status) renders through `renderTopRightUI`, using the same tokens and wrappers.
-- **No text inputs over the canvas** (iPad Scribble would capture Pencil strokes): the board title is a button that opens a rename dialog.
+- Excalidraw keeps its own UI. Brand violet replaces `#6965db` through `--color-primary*` (as `var(--violet-*)`); `--ui-font` is General Sans.
+- Editor chrome renders through `renderTopRightUI` with Excalidraw's island variables: a visible "Tableros" button (icon-only on phones), the save status (visual only: errors and recovery are announced with toasts) and the title button.
+- **No text inputs over the canvas** (iPad Scribble would capture Pencil strokes): the title opens a rename dialog.
 
 ---
 
 ## Touch & iPad rules
 
-- Viewport: `width=device-width, initial-scale=1, viewport-fit=cover` (zoomable, WCAG 1.4.4). While a canvas is mounted, `useCanvasViewport` adds `maximum-scale=1, user-scalable=no` (same as excalidraw.com) so pinch/double-tap reach Excalidraw.
-- `overscroll-behavior: none`, `-webkit-touch-callout: none`, `touch-action: manipulation` on the app; the canvas sets `touch-action: none` itself.
-- Hit areas ≥ 44px; no hover-only affordances; layouts work from 320px wide.
-- One editor mounted at a time; the dashboard shows static thumbnails only.
-- **Pen mode:** the pen draws and fingers navigate (one finger pans if enabled, two fingers pinch-zoom). Fingers never draw or select on the canvas; finger double-tap and long-press do nothing there.
-- **Pen hover preview:** a circle under a hovering pen with the stroke's width and color. Its color is the user's stroke color (user data, the one inline color allowed); in dark theme it takes `excalidraw-dark-filter` to match the inverted canvas. `pointer-events: none`, `z-(--z-raised)`.
+- Viewport zoomable (WCAG 1.4.4). While a canvas is mounted and no app dialog is open, `useCanvasViewport` adds `maximum-scale=1, user-scalable=no` so pinch and double-tap reach Excalidraw.
+- Hit areas ≥ 44px; no hover-only affordances; layouts from 320px.
+- Pen mode: the pen draws, fingers navigate. The pen hover preview uses the stroke color (user data) and `pointer-events: none`.
 
 ---
 
 ## Accessibility
 
-- **Contrast:** every text token pair ≥ 4.5:1, except `fg-faint` (placeholders and disabled text only: never informational copy); control boundaries ≥ 3:1 (`border-control`).
-- **Focus:** always visible via `outline-accent-bright` with a 2px offset. After a board disappears from the grid (trash, move away) focus moves to its neighbor, never to `<body>`.
-- **Hit targets:** at least 44×44px on touch (`pointer-coarse` hit areas).
-- **Structure:** one `<main>` per page; the dashboard view name is the `<h1>`; sidebar sections are `<nav>` with headings.
-- **Automated checks:** axe-core runs in the e2e suite on the dashboard and the settings dialog (dark and light).
-- **Dialogs:** use Radix focus management (rename, folders, tags, settings, confirmations).
-- **Language:** `<html lang="es">`; all UI copy is Spanish.
+- **Contrast:** text ≥ 4.5:1 except `fg-faint`; control boundaries and focus indicators ≥ 3:1.
+- **Focus:** always visible. When a board leaves the grid (trash, restore, move, unfavorite, delete) focus moves to the card that takes its place, or to the page heading. Returning from the editor restores the previous dashboard view and focuses the board's card.
+- **Structure:** one `<main>` per page with one `<h1>` (the editor's is visually hidden), a labelled `<aside>` and `<nav>`, sidebar sections with headings, unique ids per sidebar instance, a skip link, `/` focuses the search.
+- **Live regions:** search announces the number of matches (debounced); loading uses `aria-busy`; save status changes are not announced, failures are.
+- **Errors:** route errors explain what to do (private browsing, full storage, database closed by another tab) and offer "Recargar".
+- **Automated checks:** `e2e/a11y.ts` (`expectNoA11yViolations`) runs axe (WCAG 2.2 A/AA) in dark and light on the dashboard (filters, trash, 320px + sheet, English), forms with errors, menus, confirmations, settings, the editor chrome and the not-found page.

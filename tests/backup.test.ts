@@ -49,7 +49,9 @@ describe(".excalidraw files", () => {
   });
 
   it("rejects other JSON", () => {
-    expect(() => parseExcalidrawFile('{"type":"other"}')).toThrow(/no es un archivo/i);
+    expect(() => parseExcalidrawFile('{"type":"other"}')).toThrow(
+      expect.objectContaining({ code: "file/invalid-excalidraw" }),
+    );
   });
 });
 
@@ -103,8 +105,8 @@ describe("backup", () => {
     expect((await db.boards.get(board.id))?.title).toBe("Diagrama / v1");
   });
 
-  it("rejects files that aren't Trazo backups", async () => {
-    await expect(restoreBackup(new Blob(["nope"]))).rejects.toThrow(/zip válido/);
+  it("rejects files that aren't trazo backups", async () => {
+    await expect(restoreBackup(new Blob(["nope"]))).rejects.toMatchObject({ code: "backup/invalid-zip" });
   });
 });
 

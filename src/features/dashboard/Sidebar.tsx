@@ -12,8 +12,10 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
+import { useId } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { Isologo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,8 +27,9 @@ import {
 import { LabelChip } from "@/components/ui/label-chip";
 import { NO_FOLDER, parseFilter, type DashboardView } from "@/features/dashboard/board-query";
 import { openDashboardDialog } from "@/features/dashboard/dashboard-dialog-store";
-import { cn } from "@/lib/cn";
+import { useT } from "@/i18n";
 import { APP_NAME } from "@/lib/constants";
+import { cn } from "@/lib/cn";
 import { moveFolder } from "@/lib/db/folders";
 import type { Board, Folder, Tag } from "@/lib/db/types";
 
@@ -38,22 +41,37 @@ interface SidebarProps {
   onNavigate?: () => void;
 }
 
+const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
+
 const itemClass = (active: boolean) =>
   cn(
-    "relative flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-body-sm transition-colors duration-(--dur-fast)",
+    "relative flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-control px-3 text-left text-body-sm transition-colors duration-(--dur-fast)",
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-bright",
     "pointer-coarse:h-11",
     active
-      ? "bg-accent-bg text-accent-strong [&_svg]:text-accent-strong"
+      ? // El peso y el anillo marcan el ítem activo sin depender del color (WCAG 1.4.1).
+        "bg-accent-bg font-medium text-accent-strong shadow-[inset_0_0_0_1px_var(--color-accent-border)] [&_svg]:text-accent-strong"
       : "text-fg-muted hover:bg-surface-3 hover:text-fg-default [&_svg]:text-fg-subtle",
   );
 
 function Count({ value }: { value: number }) {
-  return value ? <span className="ml-auto font-mono text-mono-sm text-fg-subtle">{value}</span> : null;
+  const t = useT();
+  if (!value) return null;
+  // El número solo es ambiguo para un lector de pantalla ("Favoritos 3"): se lee "3 tableros".
+  return (
+    <span className="ml-auto font-mono text-label">
+      <span aria-hidden>{value}</span>
+      <span className="sr-only">, {t.board.count(value)}</span>
+    </span>
+  );
 }
 
 export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
-  const [params] = useSearchParams();
+  const t = useT();
+  const [params, setParams] = useSearchParams();
+  // El sidebar se monta dos veces (columna de escritorio y sheet móvil): ids únicos por instancia.
+  const foldersHeading = useId();
+  const tagsHeading = useId();
   const filter = parseFilter(params);
   const live = boards.filter((board) => board.deletedAt === null);
   const trashed = boards.length - live.length;
@@ -69,7 +87,8 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
     return search ? `/?${search}` : "/";
   };
 
-  const tagHref = (tagId: string) => {
+  /** Alternar una etiqueta es un filtro, no una navegación: el sheet móvil sigue abierto para elegir varias. */
+  const toggleTag = (tagId: string) => {
     const next = new URLSearchParams(params);
     const selected = new Set(filter.tagIds);
     if (selected.has(tagId)) selected.delete(tagId);
@@ -77,97 +96,105 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
     if (selected.size) next.set("tags", [...selected].join(","));
     else next.delete("tags");
     if (next.get("view") === "trash") next.delete("view");
-    const search = next.toString();
-    return search ? `/?${search}` : "/";
+    setParams(next);
   };
 
   const isView = (view: DashboardView) => filter.view === view && !filter.folderId;
+  const viewLink = (view: DashboardView, icon: React.ReactNode, label: string, count?: number) => (
+    <li className="flex">
+      <Link
+        to={href({ view })}
+        onClick={onNavigate}
+        className={itemClass(isView(view))}
+        aria-current={isView(view) ? "page" : undefined}
+      >
+        {icon}
+        {label}
+        {count === undefined ? null : <Count value={count} />}
+      </Link>
+    </li>
+  );
 
   return (
-    <nav aria-label="Tableros" className="flex h-full flex-col gap-5 overflow-y-auto p-3 scrollbar-thin">
-      <Link to="/" onClick={onNavigate} className="flex items-center gap-2 px-2.5 pt-1">
-        <img src="/favicon.svg" alt="" className="size-6" />
-        <span className="font-display text-wordmark text-fg-default">{APP_NAME}</span>
+    <nav aria-label={t.dashboard.navigation} className="flex h-full flex-col gap-5 overflow-y-auto p-3 scrollbar-thin">
+      <Link
+        to="/"
+        onClick={onNavigate}
+        aria-label={APP_NAME}
+        className="flex min-h-11 w-fit items-center rounded-control px-3 focus-visible:outline-2 focus-visible:outline-accent-bright"
+      >
+        <Isologo decorative />
       </Link>
 
       <ul className="grid gap-0.5">
-        <li className="flex">
-          <Link to={href({})} onClick={onNavigate} className={itemClass(isView("all"))} aria-current={isView("all") ? "page" : undefined}>
-            <LayoutGrid size={16} strokeWidth={1.75} aria-hidden />
-            Todos
-            <Count value={live.length} />
-          </Link>
-        </li>
-        <li className="flex">
-          <Link to={href({ view: "recent" })} onClick={onNavigate} className={itemClass(isView("recent"))} aria-current={isView("recent") ? "page" : undefined}>
-            <Clock size={16} strokeWidth={1.75} aria-hidden />
-            Recientes
-          </Link>
-        </li>
-        <li className="flex">
-          <Link to={href({ view: "favorites" })} onClick={onNavigate} className={itemClass(isView("favorites"))} aria-current={isView("favorites") ? "page" : undefined}>
-            <Star size={16} strokeWidth={1.75} aria-hidden />
-            Favoritos
-            <Count value={live.filter((board) => board.favoritedAt !== null).length} />
-          </Link>
-        </li>
+        {viewLink("all", <LayoutGrid {...ICON} />, t.dashboard.views.all, live.length)}
+        {viewLink("recent", <Clock {...ICON} />, t.dashboard.views.recent)}
+        {viewLink(
+          "favorites",
+          <Star {...ICON} />,
+          t.dashboard.views.favorites,
+          live.filter((board) => board.favoritedAt !== null).length,
+        )}
       </ul>
 
-      <section aria-labelledby="sidebar-folders" className="grid gap-1">
-        <header className="flex items-center justify-between pl-2.5">
-          <h2 id="sidebar-folders" className="font-mono text-mono-sm text-fg-subtle uppercase">
-            Carpetas
+      <section aria-labelledby={foldersHeading} className="grid gap-1">
+        <header className="flex items-center justify-between pl-3">
+          <h2 id={foldersHeading} className="font-mono text-label text-fg-subtle uppercase">
+            {t.sidebar.folders}
           </h2>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Nueva carpeta"
+            aria-label={t.sidebar.newFolder}
             onClick={() => openDashboardDialog({ kind: "folder" })}
           >
-            <FolderPlus size={16} strokeWidth={1.75} aria-hidden />
+            <FolderPlus {...ICON} />
           </Button>
         </header>
         <ul className="grid gap-0.5">
           {folders.map((folder, index) => {
             const active = filter.folderId === folder.id && filter.view === "all";
             return (
-              <li key={folder.id} className="group flex items-center gap-1">
+              <li key={folder.id} className="flex items-center gap-1">
                 <Link
                   to={href({ folder: folder.id })}
                   onClick={onNavigate}
                   className={itemClass(active)}
                   aria-current={active ? "page" : undefined}
                 >
-                  <FolderClosed size={16} strokeWidth={1.75} aria-hidden />
+                  <FolderClosed {...ICON} />
                   <span className="truncate">{folder.name}</span>
                   <Count value={live.filter((board) => board.folderId === folder.id).length} />
                 </Link>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label={`Opciones de la carpeta “${folder.name}”`}>
-                      <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden />
+                    <Button variant="ghost" size="icon-sm" aria-label={t.sidebar.folderOptions(folder.name)}>
+                      <MoreHorizontal {...ICON} />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={() => openDashboardDialog({ kind: "folder", folder })}>
-                      <Pencil size={16} strokeWidth={1.75} />
-                      Renombrar…
+                      <Pencil {...ICON} />
+                      {t.sidebar.rename}
                     </DropdownMenuItem>
                     <DropdownMenuItem disabled={index === 0} onSelect={() => void moveFolder(folder.id, -1)}>
-                      <ChevronUp size={16} strokeWidth={1.75} />
-                      Subir
+                      <ChevronUp {...ICON} />
+                      {t.sidebar.moveUp}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={index === folders.length - 1}
                       onSelect={() => void moveFolder(folder.id, 1)}
                     >
-                      <ChevronDown size={16} strokeWidth={1.75} />
-                      Bajar
+                      <ChevronDown {...ICON} />
+                      {t.sidebar.moveDown}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="danger" onSelect={() => openDashboardDialog({ kind: "delete-folder", folder })}>
-                      <Trash2 size={16} strokeWidth={1.75} />
-                      Eliminar carpeta…
+                    <DropdownMenuItem
+                      variant="danger"
+                      onSelect={() => openDashboardDialog({ kind: "delete-folder", folder })}
+                    >
+                      <Trash2 {...ICON} />
+                      {t.sidebar.deleteFolder}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -182,29 +209,24 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
                 className={itemClass(filter.folderId === NO_FOLDER)}
                 aria-current={filter.folderId === NO_FOLDER ? "page" : undefined}
               >
-                <FolderClosed size={16} strokeWidth={1.75} className="opacity-60" aria-hidden />
-                Sin carpeta
+                <FolderClosed {...ICON} className="opacity-60" />
+                {t.dashboard.views.noFolder}
                 <Count value={live.filter((board) => board.folderId === null).length} />
               </Link>
             </li>
           ) : (
-            <li className="px-2.5 text-body-sm text-fg-subtle">Agrupa tus tableros por proyecto.</li>
+            <li className="px-3 text-body-sm text-fg-muted">{t.sidebar.foldersHint}</li>
           )}
         </ul>
       </section>
 
-      <section aria-labelledby="sidebar-tags" className="grid gap-1">
-        <header className="flex items-center justify-between pl-2.5">
-          <h2 id="sidebar-tags" className="font-mono text-mono-sm text-fg-subtle uppercase">
-            Etiquetas
+      <section aria-labelledby={tagsHeading} className="grid gap-1">
+        <header className="flex items-center justify-between pl-3">
+          <h2 id={tagsHeading} className="font-mono text-label text-fg-subtle uppercase">
+            {t.sidebar.tags}
           </h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Nueva etiqueta"
-            onClick={() => openDashboardDialog({ kind: "tag" })}
-          >
-            <Plus size={16} strokeWidth={1.75} aria-hidden />
+          <Button variant="ghost" size="icon-sm" aria-label={t.sidebar.newTag} onClick={() => openDashboardDialog({ kind: "tag" })}>
+            <Plus {...ICON} />
           </Button>
         </header>
         <ul className="grid gap-0.5">
@@ -212,38 +234,37 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
             const selected = filter.tagIds.includes(tag.id);
             return (
               <li key={tag.id} className="flex items-center gap-1">
-                <Link
-                  to={tagHref(tag.id)}
-                  onClick={onNavigate}
+                <button
+                  type="button"
+                  onClick={() => toggleTag(tag.id)}
                   className={itemClass(selected)}
                   aria-pressed={selected}
-                  aria-label={`Filtrar por ${tag.name}`}
                 >
-                  <LabelChip color={tag.color} size="bar" className="w-3.5" />
+                  <LabelChip color={tag.color} size="bar" decorative className="w-3.5 shrink-0" />
                   <span className="truncate">{tag.name}</span>
                   <Count value={live.filter((board) => board.tagIds.includes(tag.id)).length} />
-                </Link>
+                </button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label={`Opciones de la etiqueta “${tag.name}”`}>
-                      <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden />
+                    <Button variant="ghost" size="icon-sm" aria-label={t.sidebar.tagOptions(tag.name)}>
+                      <MoreHorizontal {...ICON} />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={() => openDashboardDialog({ kind: "tag", tag })}>
-                      <Pencil size={16} strokeWidth={1.75} />
-                      Editar…
+                      <Pencil {...ICON} />
+                      {t.sidebar.edit}
                     </DropdownMenuItem>
                     <DropdownMenuItem variant="danger" onSelect={() => openDashboardDialog({ kind: "delete-tag", tag })}>
-                      <Trash2 size={16} strokeWidth={1.75} />
-                      Eliminar etiqueta…
+                      <Trash2 {...ICON} />
+                      {t.sidebar.deleteTag}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </li>
             );
           })}
-          {tags.length ? null : <li className="px-2.5 text-body-sm text-fg-subtle">Marca tableros por tema.</li>}
+          {tags.length ? null : <li className="px-3 text-body-sm text-fg-muted">{t.sidebar.tagsHint}</li>}
         </ul>
       </section>
 
@@ -254,8 +275,8 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
           className={itemClass(filter.view === "trash")}
           aria-current={filter.view === "trash" ? "page" : undefined}
         >
-          <Trash2 size={16} strokeWidth={1.75} aria-hidden />
-          Papelera
+          <Trash2 {...ICON} />
+          {t.dashboard.views.trash}
           <Count value={trashed} />
         </Link>
         <button
@@ -266,8 +287,8 @@ export function Sidebar({ boards, folders, tags, onNavigate }: SidebarProps) {
             openDashboardDialog({ kind: "settings" });
           }}
         >
-          <Settings size={16} strokeWidth={1.75} aria-hidden />
-          Ajustes
+          <Settings {...ICON} />
+          {t.sidebar.settings}
         </button>
       </div>
     </nav>

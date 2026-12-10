@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PenSettings } from "@/features/settings/PenSettings";
+import { useT } from "@/i18n";
 
 interface PenSettingsDialogProps {
   open: boolean;
@@ -8,16 +9,18 @@ interface PenSettingsDialogProps {
 
 /**
  * Solo los ajustes del lápiz: el diálogo de Ajustes completo ofrecería
- * "Restaurar backup" con un tablero abierto y su autoguardado en marcha.
+ * "Restaurar respaldo" con un tablero abierto y su autoguardado en marcha.
  */
 export function PenSettingsDialog({ open, onOpenChange }: PenSettingsDialogProps) {
+  const t = useT();
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <div className="grid gap-4">
           <DialogHeader>
-            <DialogTitle>Ajustes del lápiz</DialogTitle>
-            <DialogDescription>Se guardan solo en este dispositivo.</DialogDescription>
+            <DialogTitle>{t.pen.title}</DialogTitle>
+            <DialogDescription>{t.pen.detail}</DialogDescription>
           </DialogHeader>
           <PenSettings />
         </div>

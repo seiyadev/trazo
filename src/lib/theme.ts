@@ -24,11 +24,24 @@ function resolve(mode: ThemeMode): ResolvedTheme {
   return lightQuery?.matches ? "light" : "dark";
 }
 
+/**
+ * La barra del sistema (theme-color) sigue al tema elegido. En auto vuelven los valores de
+ * index.html, que ya cambian con prefers-color-scheme; si no, ambos toman el fondo del tema activo.
+ */
+function syncThemeColor(mode: ThemeMode) {
+  const background = getComputedStyle(document.documentElement).getPropertyValue("--bg-default").trim();
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.dataset.systemContent ??= meta.content;
+    meta.content = mode === "auto" || !background ? meta.dataset.systemContent : background;
+  }
+}
+
 /** Replica el script inline de index.html: sin atributo = seguir el sistema. */
 function applyToDocument(mode: ThemeMode) {
   const root = document.documentElement;
   if (mode === "auto") delete root.dataset.theme;
   else root.dataset.theme = mode;
+  syncThemeColor(mode);
 }
 
 interface ThemeState {
@@ -39,6 +52,7 @@ interface ThemeState {
 
 export const useTheme = create<ThemeState>((set) => {
   const mode = readStoredMode();
+  if (typeof document !== "undefined") syncThemeColor(mode);
   lightQuery?.addEventListener("change", () => set((state) => ({ resolved: resolve(state.mode) })));
 
   return {

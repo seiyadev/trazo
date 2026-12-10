@@ -38,7 +38,7 @@ export function boardIdFromUrl(page: Page): string {
 export async function waitForEditor(page: Page) {
   await expect(page.getByTestId("board-editor")).toBeVisible();
   await expect(page.locator(".excalidraw canvas").first()).toBeVisible();
-  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  await expect(page.getByTestId("save-status")).toContainText("Guardado");
 }
 
 export async function createBoardFromDashboard(page: Page): Promise<string> {
@@ -61,7 +61,7 @@ export async function drawRectangle(page: Page, from = { x: 420, y: 320 }, size 
 
 export async function waitForSaved(page: Page, boardId: string, elements: number) {
   await expect.poll(async () => (await readScene(page, boardId))?.elements, { timeout: 10_000 }).toBe(elements);
-  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  await expect(page.getByTestId("save-status")).toContainText("Guardado");
 }
 
 export async function backToDashboard(page: Page) {

@@ -1,5 +1,5 @@
 /** Nombre de la marca: el único lugar donde se define. */
-export const APP_NAME = "Trazo";
+export const APP_NAME = "trazo";
 
 /** Versión upstream fijada (package.json fija la misma versión exacta). */
 export const EXCALIDRAW_VERSION = "0.18.1";
@@ -30,7 +30,8 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 /** Clave de localStorage leída por el script inline de index.html (sin parpadeo de tema). */
 export const THEME_STORAGE_KEY = "trazo:theme";
 
-export const DEFAULT_BOARD_TITLE = "Sin título";
+/** Clave de localStorage del idioma ("auto" = sin clave), leída también por el script inline de index.html. */
+export const LANGUAGE_STORAGE_KEY = "trazo:lang";
 
 /** Debounce del autosave (excalidraw.com usa 300 ms). */
 export const SAVE_DEBOUNCE_MS = 300;

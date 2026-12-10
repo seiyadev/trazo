@@ -2,6 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
 
 import { safeFileName } from "@/lib/blob";
 import { APP_ORIGIN, BACKUP_REMINDER_DAYS, days } from "@/lib/constants";
+import { AppError } from "@/lib/errors";
 import { getFileRecords } from "@/lib/db/files";
 import { loadLibraryItems, saveLibraryItems, setLastBackupAt } from "@/lib/db/meta";
 import { db } from "@/lib/db/schema";
@@ -119,14 +120,14 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(new Uint8Array(await blob.arrayBuffer()));
-  } catch {
-    throw new Error("El archivo no es un .zip válido.");
+  } catch (cause) {
+    throw new AppError("backup/invalid-zip", { cause });
   }
   const manifestBytes = entries[MANIFEST];
-  if (!manifestBytes) throw new Error("Este .zip no es un backup de Trazo (falta trazo.json).");
+  if (!manifestBytes) throw new AppError("backup/not-trazo");
   const manifest = JSON.parse(strFromU8(manifestBytes)) as BackupManifest;
   if (manifest.format !== BACKUP_FORMAT || manifest.version !== 1) {
-    throw new Error("Formato de backup no compatible.");
+    throw new AppError("backup/unsupported");
   }
 
   const result: RestoreResult = { added: 0, updated: 0, skipped: 0 };

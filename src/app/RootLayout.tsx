@@ -2,12 +2,48 @@ import { useEffect } from "react";
 import { Outlet, useNavigation } from "react-router";
 
 import { UpdatePrompt } from "@/app/UpdatePrompt";
-import { Toaster } from "@/components/ui/toast";
+import { toast, Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { getMessages } from "@/i18n";
+import { db } from "@/lib/db/schema";
 import { runStartupMaintenance } from "@/lib/maintenance";
+
+const reload = () => window.location.reload();
+
+/**
+ * Otra pestaña con una versión nueva necesita actualizar el esquema: esta cierra su conexión para
+ * no bloquearla y pide recargar. Si la bloqueada es esta, se pide cerrar las demás.
+ */
+function useDatabaseUpgradeNotices() {
+  useEffect(() => {
+    const onVersionChange = () => {
+      db.close();
+      const t = getMessages();
+      toast({
+        title: t.update.otherTab,
+        description: t.update.otherTabDetail,
+        variant: "warning",
+        persistent: true,
+        duration: Infinity,
+        action: { label: t.common.reload, onClick: reload, altText: t.update.reloadApp },
+      });
+    };
+    const onBlocked = () => {
+      const t = getMessages();
+      toast({ title: t.update.blocked, description: t.update.blockedDetail, variant: "warning" });
+    };
+    db.on("versionchange", onVersionChange);
+    db.on("blocked", onBlocked);
+    return () => {
+      db.on("versionchange").unsubscribe(onVersionChange);
+      db.on("blocked").unsubscribe(onBlocked);
+    };
+  }, []);
+}
 
 export function RootLayout() {
   const navigation = useNavigation();
+  useDatabaseUpgradeNotices();
 
   useEffect(() => {
     void runStartupMaintenance();

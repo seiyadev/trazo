@@ -47,7 +47,7 @@ function TooltipContent({
         collisionPadding={collisionPadding}
         className={cn(
           layer,
-          "w-fit max-w-64 origin-(--radix-tooltip-content-transform-origin) rounded-md bg-surface-3 px-2 py-1 font-mono text-mono-sm text-balance text-fg-default shadow-md",
+          "w-fit max-w-64 origin-(--radix-tooltip-content-transform-origin) rounded-control bg-surface-3 px-2.5 py-1 font-mono text-label text-balance text-fg-default shadow-md",
           "data-[state=delayed-open]:animate-pop-in data-[state=instant-open]:animate-fade-in data-[state=closed]:animate-fade-out",
           className,
         )}

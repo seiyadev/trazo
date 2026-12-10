@@ -6,9 +6,10 @@ import { create } from "zustand";
 
 import { cn } from "@/lib/cn";
 import { buttonVariants } from "@/components/ui/button";
+import { useT } from "@/i18n";
 
 const DEFAULT_DURATION = 5000;
-/** Los errores y avisos permanecen más tiempo: suelen requerir una segunda lectura o un reintento. */
+/** Errores, avisos y toasts con acción permanecen más: requieren una segunda lectura o un clic (WCAG 2.2.1). */
 const LONG_DURATION = 10000;
 /** Los toasts más antiguos se descartan al acumularse esta cantidad. */
 const TOAST_LIMIT = 3;
@@ -24,9 +25,13 @@ function ToastProvider({
   duration = DEFAULT_DURATION,
   ...props
 }: React.ComponentProps<typeof ToastPrimitive.Provider>) {
+  const t = useT();
+
   return (
     <ToastPrimitive.Provider
       data-slot="toast-provider"
+      // Radix antepone esta etiqueta a cada anuncio; su valor por defecto está en inglés.
+      label={t.toast.notification}
       swipeDirection={swipeDirection}
       duration={duration}
       {...props}
@@ -38,9 +43,12 @@ function ToastViewport({
   className,
   ...props
 }: React.ComponentProps<typeof ToastPrimitive.Viewport>) {
+  const t = useT();
+
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
+      label={t.toast.region}
       // Mantiene los toasts expuestos mientras un diálogo modal oculta el resto de la página:
       // hideOthers() de aria-hidden omite los nodos [aria-live]. "off": Radix anuncia los toasts por sí mismo.
       aria-live="off"
@@ -57,7 +65,7 @@ function ToastViewport({
 
 const toastVariants = cva(
   [
-    "group pointer-events-auto relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-lg border p-4 pr-11 shadow-md",
+    "group pointer-events-auto relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border p-4 pr-11 shadow-md",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright",
     "data-[state=open]:animate-pop-in data-[state=closed]:animate-fade-out",
     "data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=cancel]:translate-x-0 data-[swipe=cancel]:transition-[translate] data-[swipe=cancel]:duration-(--dur-base) data-[swipe=cancel]:ease-spring",
@@ -132,15 +140,13 @@ function ToastAction({ className, ...props }: React.ComponentProps<typeof ToastP
   );
 }
 
-function ToastClose({
-  className,
-  "aria-label": ariaLabel = "Cerrar",
-  ...props
-}: React.ComponentProps<typeof ToastPrimitive.Close>) {
+function ToastClose({ className, "aria-label": ariaLabel, ...props }: React.ComponentProps<typeof ToastPrimitive.Close>) {
+  const t = useT();
+
   return (
     <ToastPrimitive.Close
       data-slot="toast-close"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t.common.close}
       className={cn(
         buttonVariants({ variant: "ghost", size: "icon-sm" }),
         "absolute top-2 right-2",
@@ -178,8 +184,13 @@ type ToastOptions = {
     /** Para lectores de pantalla: la forma permanente de hacerlo cuando el toast ya no esté. */
     altText?: string;
   };
-  /** Milisegundos antes del cierre automático. Por defecto 5000 (10000 para errores y avisos). */
+  /** Milisegundos antes del cierre automático. Por defecto 5000 (10000 para errores, avisos y toasts con acción). */
   duration?: number;
+  /**
+   * Escape no lo cierra. Para avisos que no vuelven a aparecer (una versión nueva): Escape es muy
+   * común en el editor y, sin esto, descartaría el toast sin que el usuario lo haya leído.
+   */
+  persistent?: boolean;
 };
 
 type ToastRecord = ToastOptions & { id: string; open: boolean };
@@ -223,14 +234,18 @@ function Toaster() {
 
   return (
     <ToastProvider>
-      {toasts.map(({ id, title, description, variant, action, duration, open }) => {
+      {toasts.map(({ id, title, description, variant, action, duration, open, persistent }) => {
         const icon = variant ? VARIANT_ICONS[variant] : undefined;
+        const urgent = variant === "error" || variant === "warning";
         return (
           <Toast
             key={id}
             variant={variant}
             open={open}
-            duration={duration ?? (variant === "error" || variant === "warning" ? LONG_DURATION : DEFAULT_DURATION)}
+            // Solo lo urgente interrumpe al lector de pantalla; las confirmaciones esperan su turno.
+            type={urgent || action ? "foreground" : "background"}
+            duration={duration ?? (urgent || action ? LONG_DURATION : DEFAULT_DURATION)}
+            onEscapeKeyDown={persistent ? (event) => event.preventDefault() : undefined}
             onOpenChange={(next) => {
               if (!next) dismissToast(id);
             }}

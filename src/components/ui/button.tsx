@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 
 const buttonVariants = cva(
   [
-    "relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-mono text-mono",
+    "relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-mono text-control",
     "transition-[color,background-color,border-color,opacity,scale] duration-(--dur-fast) ease-out active:scale-[0.97]",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright",
     "disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40",
@@ -17,15 +17,15 @@ const buttonVariants = cva(
       variant: {
         primary: "bg-accent text-accent-fg hover:bg-accent-hover",
         outline:
-          "border border-border-strong bg-transparent text-fg-default hover:bg-surface-3 active:bg-surface-2",
+          "border-2 border-border-strong bg-transparent text-fg-default hover:bg-surface-3 active:bg-surface-2",
         ghost:
           "bg-transparent text-fg-muted hover:bg-surface-3 hover:text-fg-default active:bg-surface-2",
         danger: "bg-error text-bg-default hover:opacity-90",
       },
       size: {
         // Las pantallas táctiles obtienen un área de toque ≥ 44px (DESIGN.md, iPad HIG) sin alterar el layout.
-        sm: "h-8 px-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0",
-        md: "h-10 px-4 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-0.5 pointer-coarse:after:inset-x-0",
+        sm: "h-8 px-3.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0",
+        md: "h-10 px-5 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-0.5 pointer-coarse:after:inset-x-0",
         icon: "size-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
         "icon-sm": "size-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5",
       },

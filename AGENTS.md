@@ -1,16 +1,17 @@
 # Trazo
 
-Personal multi-board manager on top of upstream Excalidraw. Vite + React SPA, **data stays in the browser** (IndexedDB via Dexie), no server, no login. Served statically from `https://trazo.seiyadev.com` (Vercel) and installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
+Personal multi-board manager on top of upstream Excalidraw. The name is always lowercase: **trazo**. Vite + React SPA, **data stays in the browser** (IndexedDB via Dexie), no server, no login. Served statically from `https://trazo.seiyadev.com` (Vercel) and installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
 
 ## Commands
 
 | Command | What |
 |---|---|
-| `pnpm dev` | Copies Excalidraw fonts to `public/fonts`, starts Vite |
-| `pnpm build` | Fonts + `tsc -b` + `vite build` |
+| `pnpm dev` | `pnpm fonts`, then Vite |
+| `pnpm fonts` | Copies Excalidraw fonts to `public/fonts` and downloads Chillax / General Sans from Fontshare to `public/brand-fonts` (gitignored: the licence forbids redistributing them) |
+| `pnpm build` | Fonts (fails without the brand fonts) + `tsc -b` + `vite build` |
+| `pnpm brand` | Copies the brand kit from `../trazo-logo` (or `BRAND_DIR`): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | `tsc -b`, ESLint, Vitest (`fake-indexeddb`) |
 | `pnpm e2e` | Playwright on the production build: Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm exec playwright install chromium webkit` |
-| `pnpm icons` | Regenerate PWA icons from `public/favicon.svg` |
 
 ## Working rules
 
@@ -27,12 +28,14 @@ Personal multi-board manager on top of upstream Excalidraw. Vite + React SPA, **
 3. **The origin is the database.** Browser storage is per origin: never change the production URL. `localhost` data is throwaway dev data.
 4. **Schema changes** add `db.version(n + 1)` with an `upgrade()` in `src/lib/db/schema.ts`; never edit a shipped version.
 5. **Images are raw bytes (`ArrayBuffer`) in `files`, never base64 inside scenes, never Blobs** (WebKit can't store Blobs in IndexedDB in Private Browsing / Playwright contexts). Scenes store only non-deleted elements plus `fileIds`.
-6. **Design:** tokens and wrappers per `DESIGN.md` (seiyadev DS). No hex in components, no `dark:` variant, no default Tailwind palette.
+6. **Design:** tokens and wrappers per `DESIGN.md` (trazo brand DS). No hex in components, no `dark:` variant, no default Tailwind palette. Never edit `src/styles/brand-tokens.css` by hand (`pnpm brand`).
 7. **Touch-first:** hit areas ≥ 44px, no hover-only actions, layouts from 320px wide, no text inputs over the canvas (iPad Scribble).
-8. **UI copy and code comments are Spanish.** Identifiers and docs (`AGENTS.md`, `DESIGN.md`) are English.
+8. **UI copy lives in `src/i18n/messages`** (`es-MX.ts` is the source of the `Messages` type, `en-US.ts` must match). Components use `useT()`, other modules `getMessages()`; ESLint rejects JSX text and literal `aria-label`/`title`/`placeholder`/`alt`. `src/lib` has no UI copy: it throws `AppError` codes that the UI translates with `errorMessage()`. Code comments are Spanish; identifiers and docs (`AGENTS.md`, `DESIGN.md`) are English.
 
 ## Map
 
+- `src/i18n/*` — locales (auto by `navigator.languages`: `es*` → es-MX, else en-US; override in Ajustes → Idioma, `trazo:lang`), typed catalogs, plurals, `errorMessage`.
+- `src/lib/errors.ts` — `AppError` codes for expected failures.
 - `src/lib/db/*` — Dexie schema and repositories (boards, scenes, files, thumbnails, folders, tags, meta).
 - `src/lib/excalidraw/adapter.ts` — the only runtime import of Excalidraw (restore, hash, thumbnails, import/export).
 - `src/lib/excalidraw/scene-utils.ts` — pure helpers (persisted appState, viewport, dataURL ↔ bytes).
@@ -41,11 +44,11 @@ Personal multi-board manager on top of upstream Excalidraw. Vite + React SPA, **
 - `src/lib/excalidraw/commands.ts` — tool/pen-mode commands (future native Pencil bridge).
 - `src/lib/pen/*` — pure pen logic: viewport math, finger gestures, input policy, `PenInputController`, pen flags, hover preview geometry.
 - `src/lib/backup/*` — zip backup / restore (fflate), `.excalidraw` serialization (pure, tested in Node).
-- `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails.
+- `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails, grid focus management.
 - `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
-- `src/features/settings/*` — theme, pen settings, storage persistence, backup, about.
-- `src/app/UpdatePrompt.tsx` — service worker registration; updates wait for the user ("Recargar").
-- `src/components/ui/*` — Radix wrappers copied from Rinlua.
+- `src/features/settings/*` — theme, language, pen settings, storage persistence, backup, about (+ pending update).
+- `src/app/UpdatePrompt.tsx` — service worker registration; updates wait for the user ("Recargar"). `update-store.ts` keeps the update reachable from Ajustes; `return-store.ts` remembers the dashboard view and the opened board.
+- `src/components/ui/*` — Radix wrappers (plus `Field`, `RadioGroup`, `SkipLink`). `src/components/brand/logo.tsx` — inline, theme-aware logo.
 
 ## Pen
 
@@ -64,8 +67,8 @@ There is no stylus plugin for the web: the Pointer Events API is the interface, 
 
 ## PWA
 
-- `vite-plugin-pwa` (`registerType: "prompt"`). Precache ≈ 6 MB: app, editor, Mermaid chunks, es-ES/en locales, Latin fonts. Runtime cache-first for the rest (other locales, CJK fonts, the 1.8 MB font-subsetting chunk).
-- Icons: `pnpm icons` regenerates `public/*.png` from `public/favicon.svg` (committed output).
+- `vite-plugin-pwa` (`registerType: "prompt"`). Precache ≈ 6 MB: app, editor, Mermaid chunks, es-ES/en Excalidraw locales, Latin fonts, brand fonts. Runtime cache-first for the rest (other locales, CJK fonts, the 1.8 MB font-subsetting chunk).
+- Icons, favicon and `og.png` come from the brand kit (`pnpm brand`, committed output); never edit them by hand.
 - `vercel.json`: SPA rewrite, `no-cache` for `index.html`/`sw.js`/manifest, immutable `/assets` and `/fonts`, `noindex`.
 
 ## Gotchas
@@ -77,3 +80,7 @@ There is no stylus plugin for the web: the Pointer Events API is the interface, 
 - Synthetic pen events in e2e use `pointerId: 1`: Excalidraw calls `setPointerCapture`, which throws for unknown pointer ids.
 - IndexedDB cannot index booleans/null: favorites and trash use nullable timestamps; filters run in memory.
 - Excalidraw freezes around 1000+ freehand strokes (#5788): the UI warns at `FREEDRAW_WARN_THRESHOLD`.
+- Excalidraw has no es-MX/en-US and silently falls back to English: pass `EXCALIDRAW_LANG[locale]`. It also writes its own code to `<html lang>`; `BoardEditor` restores the app's on unmount.
+- Excalidraw listens for shortcuts on `document`: modal wrappers stop keydown propagation (`containKeyboard`), or keys typed in a dialog would edit the canvas behind it.
+- While a Radix dialog or sheet is open, the rest of the page is `aria-hidden`: in e2e, find background elements with CSS locators, not `getByRole`.
+- `SaveController.flush()` retries a save that failed; the editor shows a persistent error toast with "Reintentar" and blocks navigation (`useBlocker`) while changes are unsaved.

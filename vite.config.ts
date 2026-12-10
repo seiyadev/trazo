@@ -27,8 +27,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'Trazo',
-        short_name: 'Trazo',
+        name: 'trazo',
+        short_name: 'trazo',
         description: 'Tus tableros de Excalidraw, guardados en este dispositivo.',
         lang: 'es',
         dir: 'ltr',

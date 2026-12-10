@@ -11,6 +11,7 @@ import { getFileRecords } from "@/lib/db/files";
 import { loadLibraryItems, saveLibraryItems } from "@/lib/db/meta";
 import type { Board, FolderId } from "@/lib/db/types";
 import { binaryFilesMap, toBinaryFiles, toFileRecords } from "@/lib/excalidraw/scene-utils";
+import { AppError } from "@/lib/errors";
 import { collectFileIds } from "@/lib/search";
 
 const loadAdapter = () => import("@/lib/excalidraw/adapter");
@@ -22,7 +23,7 @@ export function preloadEditor() {
 
 async function boardContent(board: Board) {
   const scene = await getSceneRecord(board.id);
-  if (!scene) throw new Error("El tablero no tiene contenido.");
+  if (!scene) throw new AppError("board/no-content");
   const files = await toBinaryFiles(await getFileRecords(scene.fileIds));
   return { scene, files };
 }
@@ -35,7 +36,7 @@ export async function exportBoardFile(board: Board): Promise<void> {
 
 export async function exportBoardImage(board: Board, format: "png" | "svg"): Promise<void> {
   const [{ scene, files }, adapter] = await Promise.all([boardContent(board), loadAdapter()]);
-  if (scene.elements.length === 0) throw new Error("El tablero está vacío.");
+  if (scene.elements.length === 0) throw new AppError("board/empty");
   const blob = await adapter.exportImage(format, scene.elements, scene.appState, binaryFilesMap(files));
   downloadBlob(blob, `${safeFileName(board.title)}.${format}`);
 }
@@ -53,7 +54,12 @@ export interface ImportSummary {
   boards: Board[];
   libraryItems: number;
   backups: RestoreResult[];
-  failed: { name: string; reason: string }[];
+  /** El error se traduce en la UI (errorMessage); lo desconocido se muestra como formato no reconocido. */
+  failed: { name: string; error: unknown }[];
+}
+
+export function isBackupFile(file: File): boolean {
+  return /\.zip$/i.test(file.name) || file.type === "application/zip";
 }
 
 /** Cada archivo de escena se convierte en un tablero nuevo; .zip restaura un respaldo; .excalidrawlib se une a la biblioteca. */
@@ -62,7 +68,7 @@ export async function importFiles(files: readonly File[], folderId: FolderId | n
 
   for (const file of files) {
     try {
-      if (/\.zip$/i.test(file.name) || file.type === "application/zip") {
+      if (isBackupFile(file)) {
         summary.backups.push(await restoreBackup(file));
         continue;
       }
@@ -93,10 +99,7 @@ export async function importFiles(files: readonly File[], folderId: FolderId | n
         }),
       );
     } catch (error) {
-      summary.failed.push({
-        name: file.name,
-        reason: error instanceof Error ? error.message : "Formato no reconocido",
-      });
+      summary.failed.push({ name: file.name, error });
     }
   }
   return summary;

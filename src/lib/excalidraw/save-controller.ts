@@ -117,9 +117,12 @@ export class SaveController {
     }, this.deps.debounceMs ?? SAVE_DEBOUNCE_MS);
   }
 
-  /** Guarda de inmediato (escena pendiente + viewport). Con `final`, también actualiza la miniatura. */
+  /**
+   * Guarda de inmediato (escena pendiente + viewport). Con `final`, también actualiza la miniatura.
+   * Tras un error reintenta la escena que no se guardó ("Reintentar", ocultar la pestaña, salir).
+   */
   async flush({ final = false }: { final?: boolean } = {}): Promise<void> {
-    if (this.saveTimer) {
+    if (this.saveTimer || (this.status === "error" && this.latest)) {
       this.clearSaveTimer();
       void this.enqueueSave();
     }

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cva } from "class-variance-authority";
 
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { LabelColor } from "@/lib/constants";
 import { isPaletteColor, readableTextOn, type LabelColorValue } from "@/lib/labels/colors";
@@ -24,8 +25,8 @@ const labelChipVariants = cva(
   {
     variants: {
       size: {
-        bar: "h-2 w-10 rounded-xs",
-        chip: "h-5 min-w-10 max-w-full truncate rounded-sm px-2 py-0.5 font-mono text-mono-sm",
+        bar: "h-2 w-10 rounded-control",
+        chip: "h-5 min-w-10 max-w-full truncate rounded-control px-2 py-0.5 font-mono text-label",
       },
     },
     defaultVariants: { size: "chip" },
@@ -38,34 +39,22 @@ type LabelChipProps = Omit<React.ComponentProps<"span">, "color" | "children"> &
   name?: string | null;
   /** `bar`: barra colapsada de 8px (frente de la tarjeta). `chip`: chip expandido con el nombre. */
   size?: "bar" | "chip";
+  /** Junto a un texto que ya nombra la etiqueta: solo color, oculto a lectores de pantalla. */
+  decorative?: boolean;
 };
 
-/** Nombre visible de una clave de paleta ("black" se muestra como gris). */
-const COLOR_NAMES: Record<LabelColor, string> = {
-  green: "Verde",
-  yellow: "Amarillo",
-  orange: "Naranja",
-  red: "Rojo",
-  purple: "Morado",
-  blue: "Azul",
-  sky: "Celeste",
-  lime: "Lima",
-  pink: "Rosa",
-  black: "Gris",
-};
-
-export function paletteColorName(value: string) {
-  return COLOR_NAMES[value as LabelColor] ?? value;
-}
-
-/** Etiqueta de tablero estilo Trello. Segura para server components. */
-function LabelChip({ color, name, size = "chip", className, style, ...props }: LabelChipProps) {
+/** Etiqueta de tablero estilo Trello. */
+function LabelChip({ color, name, size = "chip", decorative = false, className, style, ...props }: LabelChipProps) {
+  const t = useT();
   const label = name?.trim() || undefined;
   const showText = size === "chip" && label !== undefined;
   const palette = isPaletteColor(color);
   // Los rellenos personalizados son datos del usuario: color en línea, texto elegido por contraste (DESIGN.md "Label palette").
   const customStyle = palette ? undefined : { backgroundColor: color, color: readableTextOn(color) };
-  const colorName = palette ? paletteColorName(color) : `Personalizado ${color}`;
+  // "black" se muestra como gris.
+  const colorName = palette ? t.labels.colors[color as LabelColor] : t.labels.custom(color);
+  const accessibleName = t.labels.tag(label ?? colorName);
+  const a11y = decorative ? { "aria-hidden": true } : showText ? {} : { role: "img", "aria-label": accessibleName };
 
   return (
     <span
@@ -73,8 +62,7 @@ function LabelChip({ color, name, size = "chip", className, style, ...props }: L
       data-color={palette ? color : "custom"}
       data-size={size}
       // Los chips y barras solo de color igual necesitan un nombre accesible.
-      {...(showText ? {} : { role: "img", "aria-label": label ? `Etiqueta ${label}` : `Etiqueta ${colorName}` })}
-      title={size === "bar" ? (label ?? `Etiqueta ${colorName}`) : undefined}
+      {...a11y}
       className={cn(labelChipVariants({ size }), palette && fill[color as LabelColor], className)}
       style={{ ...customStyle, ...style }}
       {...props}

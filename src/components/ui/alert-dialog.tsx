@@ -4,7 +4,7 @@ import { type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/cn";
 import { buttonVariants } from "@/components/ui/button";
-import { ModalLayer } from "@/components/ui/layer";
+import { containKeyboard, ModalLayer } from "@/components/ui/layer";
 
 function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
@@ -37,6 +37,7 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   children,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   return (
@@ -45,9 +46,10 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-(--z-modal) grid max-h-[calc(100dvh-32px)] w-full max-w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border-default bg-bg-elevated p-6 text-fg-default shadow-lg outline-hidden data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out",
+          "fixed top-1/2 left-1/2 z-(--z-modal) grid max-h-[calc(100dvh-32px)] w-full max-w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-2xl border border-border-default bg-bg-elevated p-6 text-fg-default md:rounded-card md:p-8 shadow-lg outline-hidden data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out",
           className,
         )}
+        onKeyDown={containKeyboard(onKeyDown)}
         {...props}
       >
         <ModalLayer>{children}</ModalLayer>
@@ -83,7 +85,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn("font-display text-heading-sm text-fg-default", className)}
+      className={cn("font-display text-heading text-fg-default", className)}
       {...props}
     />
   );

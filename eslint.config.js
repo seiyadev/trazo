@@ -41,6 +41,24 @@ export default defineConfig([
     },
   },
   {
+    // El texto de interfaz vive en src/i18n (es-MX, en-US): un literal en JSX quedaría sin traducir.
+    files: ['src/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXText[value=/\\p{L}{2,}/u]',
+          message: 'Texto de interfaz sin traducir: muévelo a src/i18n/messages y usa useT().',
+        },
+        {
+          selector:
+            'JSXAttribute[name.name=/^(aria-label|aria-description|title|placeholder|alt)$/] > Literal[value=/\\p{L}{2,}/u]',
+          message: 'Atributo accesible sin traducir: muévelo a src/i18n/messages y usa useT().',
+        },
+      ],
+    },
+  },
+  {
     // Los wrappers estilo shadcn exportan variantes junto a los componentes.
     files: ['src/components/ui/**/*.{ts,tsx}'],
     rules: { 'react-refresh/only-export-components': 'off' },

@@ -38,7 +38,7 @@ function PopoverContent({
         collisionPadding={collisionPadding}
         className={cn(
           layer,
-          "max-h-(--radix-popover-content-available-height) w-72 origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-lg border border-border-default bg-bg-elevated p-1.5 text-fg-default shadow-md outline-hidden data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out",
+          "max-h-(--radix-popover-content-available-height) w-72 origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-2xl border border-border-default bg-bg-elevated p-1.5 text-fg-default shadow-md outline-hidden data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out",
           className,
         )}
         {...props}
@@ -51,7 +51,7 @@ function PopoverTitle({ className, ...props }: React.ComponentProps<typeof Popov
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
-      className={cn("font-display text-heading-sm text-fg-default", className)}
+      className={cn("font-display text-heading text-fg-default", className)}
       {...props}
     />
   );

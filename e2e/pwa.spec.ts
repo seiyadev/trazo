@@ -6,7 +6,7 @@ test("serves an installable web app manifest", async ({ request }) => {
   const response = await request.get("/manifest.webmanifest");
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
-  expect(manifest).toMatchObject({ name: "Trazo", start_url: "/", scope: "/", display: "standalone", lang: "es" });
+  expect(manifest).toMatchObject({ name: "trazo", start_url: "/", scope: "/", display: "standalone", lang: "es" });
   expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(
     expect.arrayContaining(["192x192", "512x512"]),
   );

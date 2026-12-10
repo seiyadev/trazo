@@ -9,7 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
+import { errorMessage, useT } from "@/i18n";
 import { renameBoard } from "@/lib/db/boards";
 
 interface RenameBoardDialogProps {
@@ -31,33 +34,43 @@ export function RenameBoardDialog({ boardId, title, open, onOpenChange }: Rename
 }
 
 function RenameForm({ boardId, title, onDone }: { boardId: string; title: string; onDone: () => void }) {
+  const t = useT();
   const [value, setValue] = useState(title);
 
   return (
     <form
-      className="grid gap-4"
+      className="grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        void renameBoard(boardId, value).then(onDone);
+        // Un nombre vacío no es un error: el tablero vuelve al título por defecto.
+        renameBoard(boardId, value)
+          .then(onDone)
+          .catch((error: unknown) =>
+            toast({ title: t.dialogs.actionFailed, description: errorMessage(error, t), variant: "error" }),
+          );
       }}
     >
       <DialogHeader>
-        <DialogTitle>Renombrar tablero</DialogTitle>
-        <DialogDescription>El nombre también se usa al exportar.</DialogDescription>
+        <DialogTitle>{t.renameBoard.title}</DialogTitle>
+        <DialogDescription>{t.renameBoard.detail}</DialogDescription>
       </DialogHeader>
-      <Input
-        aria-label="Nombre del tablero"
-        autoFocus
-        value={value}
-        maxLength={200}
-        onChange={(event) => setValue(event.target.value)}
-        onFocus={(event) => event.currentTarget.select()}
-      />
+      <Field label={t.renameBoard.name}>
+        {(control) => (
+          <Input
+            {...control}
+            autoFocus
+            value={value}
+            maxLength={200}
+            onChange={(event) => setValue(event.target.value)}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        )}
+      </Field>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
-          Cancelar
+          {t.common.cancel}
         </Button>
-        <Button type="submit">Guardar</Button>
+        <Button type="submit">{t.common.save}</Button>
       </DialogFooter>
     </form>
   );

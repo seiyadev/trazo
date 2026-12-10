@@ -22,6 +22,9 @@ function ToggleGroup({
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
+      // Radix da rol "radio" a los ítems de selección única pero deja la raíz sin rol: sin
+      // radiogroup, su aria-label no se expone y los lectores no agrupan las opciones.
+      role={props.type === "single" ? "radiogroup" : "group"}
       data-variant={variant ?? "default"}
       data-size={size ?? "md"}
       className={cn(

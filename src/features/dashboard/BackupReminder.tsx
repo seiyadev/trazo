@@ -3,37 +3,39 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { downloadAndMarkBackup } from "@/features/settings/backup-actions";
+import { useT } from "@/i18n";
 
 export function BackupReminder() {
+  const t = useT();
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
   if (dismissed) return null;
 
   return (
-    <div
-      role="status"
+    <section
+      aria-label={t.backup.reminderAction}
       data-testid="backup-reminder"
-      className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-warning-bg px-4 py-3 md:mx-6"
+      className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warning-bg px-5 py-3 md:mx-6"
     >
       <ShieldAlert className="text-warning" size={16} strokeWidth={1.75} aria-hidden />
-      <p className="min-w-0 flex-1 text-body-sm text-fg-default">
-        Hace tiempo que no haces un backup. Tus tableros solo viven en este navegador.
-      </p>
+      <p className="min-w-0 flex-1 text-body-sm text-fg-default">{t.backup.reminder}</p>
       <div className="flex gap-2">
         <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
-          Más tarde
+          {t.common.later}
         </Button>
         <Button
           size="sm"
-          disabled={busy}
+          // aria-disabled en vez de disabled: el botón conserva el foco mientras descarga.
+          aria-disabled={busy || undefined}
           onClick={() => {
+            if (busy) return;
             setBusy(true);
             void downloadAndMarkBackup().finally(() => setBusy(false));
           }}
         >
-          Hacer backup
+          {busy ? t.backup.downloading : t.backup.reminderAction}
         </Button>
       </div>
-    </div>
+    </section>
   );
 }

@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 
+import { useAppUpdate } from "@/app/update-store";
 import { dismissToast, toast } from "@/components/ui/toast";
+import { useT } from "@/i18n";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CHECK_EVERY_MS = 60 * 60 * 1000;
@@ -11,6 +13,7 @@ const CHECK_EVERY_MS = 60 * 60 * 1000;
  * interrumpir un trazo): un toast ofrece "Recargar"; los tableros se autoguardan.
  */
 export function UpdatePrompt() {
+  const t = useT();
   const {
     needRefresh: [needRefresh],
     offlineReady: [offlineReady, setOfflineReady],
@@ -23,21 +26,26 @@ export function UpdatePrompt() {
   });
 
   useEffect(() => {
-    if (!needRefresh) return;
-    const id = toast({
-      title: "Nueva versión de Trazo",
-      description: "Tus tableros están guardados. Recarga cuando te venga bien.",
-      duration: DAY_MS,
-      action: { label: "Recargar", onClick: () => void updateServiceWorker(true), altText: "Recargar la app" },
-    });
-    return () => dismissToast(id);
+    useAppUpdate.setState({ ready: needRefresh, apply: needRefresh ? () => void updateServiceWorker(true) : null });
   }, [needRefresh, updateServiceWorker]);
 
   useEffect(() => {
+    if (!needRefresh) return;
+    const id = toast({
+      title: t.update.title,
+      description: t.update.detail,
+      duration: DAY_MS,
+      persistent: true,
+      action: { label: t.common.reload, onClick: () => void updateServiceWorker(true), altText: t.update.reloadApp },
+    });
+    return () => dismissToast(id);
+  }, [needRefresh, updateServiceWorker, t]);
+
+  useEffect(() => {
     if (!offlineReady) return;
-    toast({ title: "Listo para usar sin conexión", variant: "success" });
+    toast({ title: t.update.offlineReady, variant: "success" });
     setOfflineReady(false);
-  }, [offlineReady, setOfflineReady]);
+  }, [offlineReady, setOfflineReady, t]);
 
   return null;
 }

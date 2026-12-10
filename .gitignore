@@ -31,3 +31,6 @@ test-results
 playwright-report
 blob-report
 .vercel
+
+# Generado por scripts/fetch-brand-fonts.mjs (licencia de Fontshare: no se redistribuyen)
+public/brand-fonts

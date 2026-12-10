@@ -7,21 +7,27 @@ import { NotFound } from "@/app/NotFound";
 import { BoardEditor } from "@/features/editor/BoardEditor";
 import { loadEditorData, type EditorData } from "@/features/editor/load-editor-data";
 import { useBoardLock } from "@/features/editor/use-board-lock";
+import { useT } from "@/i18n";
 import { markOpened } from "@/lib/db/boards";
 import { db } from "@/lib/db/schema";
 import { useTheme } from "@/lib/theme";
 
 function EditorLoading() {
+  const t = useT();
+
   return (
-    <main className="grid h-full place-content-center gap-3 text-center" aria-busy>
-      <Loader2 className="mx-auto animate-spin text-fg-subtle" size={20} strokeWidth={1.75} aria-hidden />
-      <p className="font-mono text-mono text-fg-subtle">Abriendo tablero…</p>
+    <main className="grid h-full place-content-center gap-3 text-center" aria-busy="true">
+      <Loader2 className="mx-auto text-fg-subtle motion-safe:animate-spin" size={20} strokeWidth={1.75} aria-hidden />
+      <p role="status" className="font-mono text-mono text-fg-muted">
+        {t.editor.loading}
+      </p>
     </main>
   );
 }
 
 /** Ruta `/b/:boardId` (chunk lazy con Excalidraw). */
 export function EditorPage() {
+  const t = useT();
   const { boardId = "" } = useParams();
   const board = useLiveQuery(async () => (await db.boards.get(boardId)) ?? null, [boardId]);
   const lock = useBoardLock(boardId);
@@ -45,9 +51,9 @@ export function EditorPage() {
   }, [boardId, exists]);
 
   if (board === undefined) return <EditorLoading />;
-  if (!exists) return <NotFound message="Este tablero no existe o está en la papelera." />;
+  if (!exists) return <NotFound message={t.editor.missing} />;
   if (lock.state === "acquiring" || !loaded || loaded.key !== mountKey) return <EditorLoading />;
-  if (!loaded.data) return <NotFound message="No se pudo cargar el contenido de este tablero." />;
+  if (!loaded.data) return <NotFound message={t.editor.loadFailed} />;
 
   return (
     <BoardEditor

@@ -1,4 +1,4 @@
-import { Gauge, ImageOff, MoreHorizontal, Star } from "lucide-react";
+import { Gauge, MoreHorizontal, Star } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { LabelChip } from "@/components/ui/label-chip";
 import { preloadEditor } from "@/features/dashboard/board-files";
 import { BoardMenuItems } from "@/features/dashboard/BoardMenu";
 import { useThumbnail } from "@/features/dashboard/use-dashboard-data";
+import { useLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
 import { setFavorite } from "@/lib/db/boards";
@@ -22,6 +23,8 @@ interface BoardCardProps {
 }
 
 export function BoardCard({ board, folders, tags }: BoardCardProps) {
+  const t = useT();
+  const locale = useLocale();
   const thumbnail = useThumbnail(board.id);
   const dark = useTheme((state) => state.resolved === "dark");
   const inTrash = board.deletedAt !== null;
@@ -33,24 +36,22 @@ export function BoardCard({ board, folders, tags }: BoardCardProps) {
     <>
       <div
         className={cn(
-          "relative aspect-[4/3] overflow-hidden",
+          "relative aspect-[4/3] overflow-hidden rounded-media",
           thumbnail ? (dark ? "excalidraw-dark-filter" : undefined) : "bg-surface-2",
         )}
         // El color de canvas propio del tablero (dato del usuario) rellena alrededor de la imagen.
         style={thumbnail ? { backgroundColor: thumbnail.background } : undefined}
       >
-        {thumbnail ? (
-          <img src={thumbnail.url} alt="" draggable={false} className="size-full object-contain" />
-        ) : (
-          <div className="grid size-full place-items-center text-fg-faint">
-            <ImageOff size={20} strokeWidth={1.75} aria-hidden />
-          </div>
-        )}
+        {/* Sin miniatura (tablero vacío o aún sin generar) queda la superficie lisa: un ícono de
+            "imagen rota" sugeriría un error que no existe. */}
+        {thumbnail ? <img src={thumbnail.url} alt="" draggable={false} className="size-full object-contain" /> : null}
       </div>
-      <div className="grid gap-0.5 px-3 pt-2.5">
-        <h2 className="truncate font-display text-heading-sm text-fg-default">{board.title}</h2>
-        <p className="truncate font-mono text-mono-sm text-fg-subtle">
-          {inTrash ? `En la papelera ${formatRelative(board.deletedAt!)}` : `Editado ${formatRelative(board.updatedAt)}`}
+      <div className="grid gap-1 px-1 pt-3">
+        <h2 className="truncate font-display text-heading text-fg-default">{board.title}</h2>
+        <p className="truncate font-mono text-label text-fg-subtle">
+          {inTrash
+            ? t.board.trashed(formatRelative(board.deletedAt!, locale))
+            : t.board.edited(formatRelative(board.updatedAt, locale))}
         </p>
       </div>
     </>
@@ -63,7 +64,7 @@ export function BoardCard({ board, folders, tags }: BoardCardProps) {
           data-testid="board-card"
           data-board-id={board.id}
           className={cn(
-            "group relative flex flex-col overflow-hidden rounded-lg border border-border-default bg-surface-1",
+            "group relative flex flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-1 p-3",
             "transition-[border-color,box-shadow] duration-(--dur-fast) ease-out hover:border-border-strong hover:shadow-sm",
             "focus-within:border-border-strong",
           )}
@@ -75,34 +76,37 @@ export function BoardCard({ board, folders, tags }: BoardCardProps) {
               to={`/b/${board.id}`}
               onPointerEnter={preloadEditor}
               onFocus={preloadEditor}
-              className="flex flex-col rounded-lg outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-bright"
+              className="flex flex-col rounded-media outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright"
             >
               {body}
             </Link>
           )}
 
-          <div className="flex min-h-9 flex-wrap items-center gap-1.5 px-3 pt-1.5 pb-3">
+          <div className="flex min-h-7 flex-wrap items-center gap-1.5 px-1 pt-2">
             {boardTags.map((tag) => (
               <LabelChip key={tag.id} color={tag.color} name={tag.name} />
             ))}
             {heavy ? (
               <span
-                className="inline-flex items-center gap-1 font-mono text-mono-sm text-warning"
-                title={`${board.freedrawCount} trazos a mano: Excalidraw puede ir lento`}
+                className="inline-flex items-center gap-1 font-mono text-label text-warning"
+                title={t.board.heavyDetail(board.freedrawCount)}
               >
                 <Gauge size={14} strokeWidth={1.75} aria-hidden />
-                Muchos trazos
+                {t.board.heavy}
+                {/* `title` solo aparece con puntero: el detalle también llega a los lectores de pantalla. */}
+                <span className="sr-only">: {t.board.heavyDetail(board.freedrawCount)}</span>
               </span>
             ) : null}
           </div>
 
-          <div className="absolute top-2 right-2 flex gap-1">
+          <div className="absolute top-5 right-5 flex gap-2">
             {inTrash ? null : (
               <Button
                 variant="ghost"
                 size="icon-sm"
+                // Nombre fijo + estado en aria-pressed: un nombre que cambia con el estado confunde al lector.
                 aria-pressed={favorite}
-                aria-label={favorite ? `Quitar “${board.title}” de favoritos` : `Añadir “${board.title}” a favoritos`}
+                aria-label={t.board.favorite(board.title)}
                 className="bg-bg-elevated/90 shadow-sm"
                 onClick={() => void setFavorite(board.id, !favorite)}
               >
@@ -119,7 +123,7 @@ export function BoardCard({ board, folders, tags }: BoardCardProps) {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Acciones de “${board.title}”`}
+                  aria-label={t.board.actions(board.title)}
                   className="bg-bg-elevated/90 shadow-sm"
                 >
                   <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden />

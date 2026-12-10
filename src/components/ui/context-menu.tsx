@@ -18,8 +18,8 @@ import {
   menuSubTriggerClass,
 } from "@/components/ui/menu-styles";
 
-// DESIGN.md: nunca asociar un ContextMenu a tarjetas ni encabezados de lista
-// (choca con el arrastre por pulsación larga en touch).
+// DESIGN.md "Menus": el menú contextual es un atajo. Todo lo que ofrece debe estar también en un
+// botón visible (⋯), porque en touch no hay clic derecho y la pulsación larga no se descubre.
 
 function ContextMenu(props: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;

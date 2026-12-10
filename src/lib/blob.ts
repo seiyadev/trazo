@@ -1,3 +1,5 @@
+import { AppError } from "@/lib/errors";
+
 /** dataURL ("data:image/png;base64,…") → Blob. Funciona en navegadores y Node (fetch admite data:). */
 export async function dataURLToBlob(dataURL: string): Promise<Blob> {
   const response = await fetch(dataURL);
@@ -18,7 +20,7 @@ export async function blobToDataURL(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error("No se pudo leer el archivo"));
+    reader.onerror = () => reject(new AppError("file/unreadable", { cause: reader.error }));
     reader.readAsDataURL(blob);
   });
 }
@@ -37,7 +39,7 @@ export function downloadBlob(blob: Blob, filename: string) {
 }
 
 /** Nombre de archivo legible y seguro para el sistema de archivos, a partir del título de un tablero. */
-export function safeFileName(title: string, fallback = "tablero"): string {
+export function safeFileName(title: string, fallback = "board"): string {
   const cleaned = title
     .normalize("NFC")
     .replace(/[\\/:*?"<>|]/g, " ")

@@ -18,4 +18,18 @@ function useFloatingLayer() {
   return React.use(ModalLayerContext) ? "z-(--z-modal)" : "z-(--z-dropdown)";
 }
 
-export { ModalLayer, useFloatingLayer };
+/**
+ * Las teclas pulsadas dentro de un modal no deben llegar a los atajos globales de la página de
+ * detrás: Excalidraw escucha en `document` y, con foco en un botón del diálogo, `r` cambiaría de
+ * herramienta y Supr borraría la selección. React escucha en el contenedor del portal (<body>), así
+ * que detener aquí la propagación corta el evento antes de `document`. Escape sigue funcionando:
+ * Radix lo atiende en fase de captura.
+ */
+function containKeyboard<E extends Element>(onKeyDown?: React.KeyboardEventHandler<E>): React.KeyboardEventHandler<E> {
+  return (event) => {
+    onKeyDown?.(event);
+    event.stopPropagation();
+  };
+}
+
+export { ModalLayer, useFloatingLayer, containKeyboard };

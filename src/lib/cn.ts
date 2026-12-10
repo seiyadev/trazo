@@ -1,13 +1,14 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// Tamaños de fuente y easing personalizados de DESIGN.md. Sin esto, tailwind-merge
-// lee `text-mono-sm` como un color y descarta `text-fg-muted` junto a él.
+// Escala tipográfica y easing propios de DESIGN.md. Sin esto, tailwind-merge
+// lee `text-label` como un color y descarta `text-fg-muted` junto a él.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      text: ["heading", "heading-sm", "body", "body-sm", "mono", "mono-sm", "wordmark"],
+      text: ["heading-lg", "heading", "body", "body-sm", "caption", "mono", "mono-md", "control", "label"],
       ease: ["spring"],
+      radius: ["card", "control", "media"],
     },
   },
 });

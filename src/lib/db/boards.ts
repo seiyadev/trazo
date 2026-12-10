@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 
-import { DEFAULT_BOARD_TITLE, TRASH_RETENTION_DAYS, days } from "@/lib/constants";
+import { getMessages } from "@/i18n";
+import { TRASH_RETENTION_DAYS, days } from "@/lib/constants";
 import { collectGarbageFiles } from "@/lib/db/files";
 import { db } from "@/lib/db/schema";
 import type {
@@ -18,9 +19,10 @@ import { buildSearchText, collectFileIds, countFreedraw, normalizeForSearch } fr
 
 export const newId = () => nanoid(12);
 
+/** Sin título, el tablero toma el nombre por defecto del idioma activo al crearse (no se re-traduce después). */
 export function cleanTitle(title: string | undefined | null): string {
   const trimmed = (title ?? "").replace(/\s+/g, " ").trim();
-  return trimmed.slice(0, 200) || DEFAULT_BOARD_TITLE;
+  return trimmed.slice(0, 200) || getMessages().board.untitled;
 }
 
 interface CreateBoardInput {
@@ -156,7 +158,7 @@ export async function duplicateBoard(id: BoardId): Promise<Board | null> {
     ]);
     if (!board || !scene) return null;
     const now = Date.now();
-    const title = cleanTitle(`${board.title} (copia)`);
+    const title = cleanTitle(getMessages().board.copyOf(board.title));
     const copy: Board = {
       ...board,
       id: newId(),

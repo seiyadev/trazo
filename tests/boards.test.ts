@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { useLocaleStore } from "@/i18n";
 import { days, TRASH_RETENTION_DAYS } from "@/lib/constants";
 import {
   createBoard,
@@ -78,6 +79,11 @@ describe("boards repository", () => {
     });
     const copy = await duplicateBoard(board.id);
     expect(copy?.title).toBe("Original (copia)");
+
+    useLocaleStore.setState({ locale: "en-US" });
+    expect((await duplicateBoard(board.id))?.title).toBe("Original (copy)");
+    expect((await createBoard()).title).toBe("Untitled");
+    useLocaleStore.setState({ locale: "es-MX" });
     expect((await db.scenes.get(copy!.id))?.fileIds).toEqual(["img-1"]);
     expect(await db.thumbnails.get(copy!.id)).toBeDefined();
     expect(await db.files.count()).toBe(1);

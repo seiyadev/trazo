@@ -29,7 +29,7 @@ test("creates a board, draws, survives a reload and shows a thumbnail", async ({
   await dialog.getByLabel("Nombre del tablero").fill("Arquitectura");
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByRole("button", { name: "Renombrar “Arquitectura”" })).toHaveText("Arquitectura");
-  await expect(page).toHaveTitle("Arquitectura · Trazo");
+  await expect(page).toHaveTitle("Arquitectura · trazo");
 
   await backToDashboard(page);
   const arquitectura = card(page, "Arquitectura");
@@ -131,7 +131,10 @@ test("folders and tags organize and filter boards", async ({ page }) => {
   await expect(page.getByTestId("empty-state")).toBeVisible();
 
   await page.getByRole("link", { name: /Todos/ }).first().click();
-  await page.getByRole("link", { name: "Filtrar por Idea" }).first().click();
+  const ideaFilter = page.getByRole("button", { name: /^Idea/ }).first();
+  await expect(ideaFilter).toHaveAttribute("aria-pressed", "false");
+  await ideaFilter.click();
+  await expect(ideaFilter).toHaveAttribute("aria-pressed", "true");
   await expect(card(page, "sample")).toBeVisible();
   await expect(page).toHaveURL(/tags=/);
 });
@@ -143,7 +146,7 @@ test("backup restores everything in a fresh browser", async ({ page, browser }) 
 
   await page.getByRole("button", { name: "Ajustes" }).first().click();
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Descargar backup" }).click();
+  await page.getByRole("button", { name: "Descargar respaldo" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^trazo-backup-\d{4}-\d{2}-\d{2}\.zip$/);
   const backupPath = await download.path();
@@ -154,7 +157,7 @@ test("backup restores everything in a fresh browser", async ({ page, browser }) 
   await expect(other.getByTestId("empty-state")).toContainText("Crea tu primer tablero");
   await other.getByRole("button", { name: "Ajustes" }).first().click();
   await other.getByTestId("restore-backup-input").setInputFiles(backupPath);
-  await expect(other.getByText("Backup restaurado").first()).toBeVisible();
+  await expect(other.getByText("Respaldo restaurado").first()).toBeVisible();
   await other.getByRole("dialog", { name: "Ajustes" }).getByRole("button", { name: "Cerrar" }).click();
   await expect(card(other, "sample")).toBeVisible();
   await fresh.close();
@@ -167,7 +170,7 @@ test("a board open in two tabs is editable in only one", async ({ page, context 
   await expect(second.getByText("Este tablero está abierto en otra pestaña")).toBeVisible();
 
   await second.getByRole("button", { name: "Editar aquí" }).click();
-  await expect(second.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  await expect(second.getByTestId("save-status")).toContainText("Guardado");
   await expect(page.getByText("Este tablero está abierto en otra pestaña")).toBeVisible();
 });
 
@@ -215,7 +218,7 @@ test("editor menu: pen mode toggle and back to the boards", async ({ page }) => 
   await expect(page.getByText("Desactivar modo lápiz")).toBeVisible();
 
   // Navegación dentro de la app (sin descargar la página): la miniatura se renderiza al salir.
-  await page.getByText("Tableros", { exact: true }).click();
+  await page.getByTestId("dropdown-menu").getByText("Tableros", { exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Todos los tableros" })).toBeVisible();
   await expect(card(page, "Sin título").locator("img")).toHaveAttribute("src", /^blob:/);
 

@@ -1,4 +1,5 @@
 import { APP_ORIGIN } from "@/lib/constants";
+import { AppError } from "@/lib/errors";
 import type { PersistedAppState } from "@/lib/db/types";
 import type { BinaryFileData, ExcalidrawElement } from "@/lib/excalidraw/types";
 
@@ -41,7 +42,7 @@ export function parseExcalidrawFile(text: string): ExcalidrawFileData {
     files?: Record<string, BinaryFileData>;
   };
   if (data?.type !== "excalidraw" || !Array.isArray(data.elements)) {
-    throw new Error("No es un archivo .excalidraw válido");
+    throw new AppError("file/invalid-excalidraw");
   }
   const appState = data.appState ?? {};
   return {

@@ -1,18 +1,26 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-MX">
   <head>
     <meta charset="UTF-8" />
     <!-- Zoom habilitado en todas partes; la ruta del editor lo bloquea mientras hay un canvas montado (useCanvasViewport). -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="description" content="Trazo: tus tableros de Excalidraw, guardados en este dispositivo." />
-    <meta name="theme-color" content="#0d0d15" />
+    <meta name="description" content="trazo: tus tableros de Excalidraw, guardados en este dispositivo." />
+    <!-- ink.950 / ink.0 de la marca: la barra del sistema sigue al tema. -->
+    <meta name="theme-color" content="#0d0d15" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafafd" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Trazo</title>
+    <meta property="og:site_name" content="trazo" />
+    <meta property="og:title" content="trazo" />
+    <meta property="og:image" content="https://trazo.seiyadev.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>trazo</title>
     <script>
       // Excalidraw carga sus fuentes desde <origin>/fonts (copiadas por scripts/copy-excalidraw-fonts.mjs).
       window.EXCALIDRAW_ASSET_PATH = "/";
@@ -21,6 +29,22 @@
         var theme = localStorage.getItem("trazo:theme");
         if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
       } catch (e) {}
+      // Idioma antes del primer pintado: el guardado o el primero del sistema que la app soporta
+      // (misma regla que src/i18n/locales.ts; es-* → es-MX, el resto → en-US).
+      var lang = null;
+      try {
+        lang = localStorage.getItem("trazo:lang");
+      } catch (e) {}
+      if (lang !== "es-MX" && lang !== "en-US") {
+        lang = "en-US";
+        var languages = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+        for (var i = 0; i < languages.length; i++) {
+          var base = String(languages[i]).toLowerCase().split("-")[0];
+          if (base === "es") lang = "es-MX";
+          if (base === "es" || base === "en") break;
+        }
+      }
+      document.documentElement.lang = lang;
     </script>
   </head>
   <body>

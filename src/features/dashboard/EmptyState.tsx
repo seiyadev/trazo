@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import type { BoardFilter } from "@/features/dashboard/board-query";
+import { useT } from "@/i18n";
 
 interface EmptyStateProps {
   filter: BoardFilter;
@@ -13,8 +14,8 @@ interface EmptyStateProps {
 function Frame({ icon, title, children }: { icon: React.ReactNode; title: string; children?: React.ReactNode }) {
   return (
     <div className="mx-auto grid max-w-sm place-items-center gap-3 py-16 text-center" data-testid="empty-state">
-      <div className="grid size-12 place-items-center rounded-xl bg-surface-2 text-fg-subtle">{icon}</div>
-      <p className="font-display text-heading-sm text-fg-default">{title}</p>
+      <div className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-fg-subtle">{icon}</div>
+      <h2 className="font-display text-heading text-fg-default">{title}</h2>
       {children}
     </div>
   );
@@ -22,47 +23,59 @@ function Frame({ icon, title, children }: { icon: React.ReactNode; title: string
 
 const iconProps = { size: 20, strokeWidth: 1.75, "aria-hidden": true } as const;
 
+/** Misma vista (papelera, carpeta, orden) sin búsqueda ni etiquetas. */
+function withoutFiltersHref(filter: BoardFilter): string {
+  const next = new URLSearchParams();
+  if (filter.view !== "all") next.set("view", filter.view);
+  if (filter.folderId) next.set("folder", filter.folderId);
+  if (filter.sort !== "updated") next.set("sort", filter.sort);
+  const search = next.toString();
+  return search ? `/?${search}` : "/";
+}
+
 export function EmptyState({ filter, hasBoards, onCreate }: EmptyStateProps) {
-  if (filter.view === "trash") {
+  const t = useT();
+  const copy = t.empty;
+
+  // Antes que la papelera: buscar en ella sin resultados no significa que esté vacía.
+  if (filter.query.trim() || filter.tagIds.length) {
     return (
-      <Frame icon={<Trash2 {...iconProps} />} title="La papelera está vacía">
-        <p className="text-body-sm text-fg-muted">Los tableros borrados se quedan aquí 30 días.</p>
+      <Frame icon={<SearchX {...iconProps} />} title={copy.noMatches}>
+        <Button asChild variant="outline" size="sm">
+          <Link to={withoutFiltersHref(filter)}>{copy.clearFilters}</Link>
+        </Button>
       </Frame>
     );
   }
-  if (filter.query.trim() || filter.tagIds.length) {
+  if (filter.view === "trash") {
     return (
-      <Frame icon={<SearchX {...iconProps} />} title="Ningún tablero coincide">
-        <Button asChild variant="outline" size="sm">
-          <Link to={filter.folderId ? `/?folder=${filter.folderId}` : "/"}>Limpiar filtros</Link>
-        </Button>
+      <Frame icon={<Trash2 {...iconProps} />} title={copy.trash}>
+        <p className="text-body-sm text-fg-muted">{copy.trashDetail}</p>
       </Frame>
     );
   }
   if (!hasBoards) {
     return (
-      <Frame icon={<PenLine {...iconProps} />} title="Crea tu primer tablero">
-        <p className="text-body-sm text-fg-muted">
-          Se guarda solo, en este navegador. También puedes importar archivos .excalidraw.
-        </p>
-        <Button onClick={onCreate}>Nuevo tablero</Button>
+      <Frame icon={<PenLine {...iconProps} />} title={copy.first}>
+        <p className="text-body-sm text-fg-muted">{copy.firstDetail}</p>
+        <Button onClick={onCreate}>{t.dashboard.newBoard}</Button>
       </Frame>
     );
   }
   if (filter.view === "favorites") {
     return (
-      <Frame icon={<Star {...iconProps} />} title="Sin favoritos">
-        <p className="text-body-sm text-fg-muted">Marca un tablero con la estrella para tenerlo a mano.</p>
+      <Frame icon={<Star {...iconProps} />} title={copy.favorites}>
+        <p className="text-body-sm text-fg-muted">{copy.favoritesDetail}</p>
       </Frame>
     );
   }
   if (filter.view === "recent") {
-    return <Frame icon={<PenLine {...iconProps} />} title="Aún no has abierto ningún tablero" />;
+    return <Frame icon={<PenLine {...iconProps} />} title={copy.recent} />;
   }
   return (
-    <Frame icon={<FolderOpen {...iconProps} />} title="Esta carpeta está vacía">
+    <Frame icon={<FolderOpen {...iconProps} />} title={copy.folder}>
       <Button size="sm" onClick={onCreate}>
-        Nuevo tablero aquí
+        {copy.newHere}
       </Button>
     </Frame>
   );

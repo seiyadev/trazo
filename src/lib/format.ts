@@ -1,5 +1,4 @@
-const relative = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
-const dateFormat = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric" });
+import type { Locale } from "@/i18n/locales";
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 3600],
@@ -10,30 +9,59 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-/** "hace 5 minutos", "ayer", "hace 3 semanas"… */
-export function formatRelative(timestamp: number, now = Date.now()): string {
+/** Por debajo de esto se dice "ahora" / "now": los segundos exactos solo serían ruido. */
+const JUST_NOW_SECONDS = 45;
+
+const BYTE_UNITS = ["KB", "MB", "GB", "TB"];
+const BYTES_PER_UNIT = 1024;
+
+/** Construir un Intl.* cuesta; se reutiliza uno por idioma. */
+function memoByLocale<T>(create: (locale: Locale) => T): (locale: Locale) => T {
+  const cache = new Map<Locale, T>();
+  return (locale) => {
+    let value = cache.get(locale);
+    if (!value) {
+      value = create(locale);
+      cache.set(locale, value);
+    }
+    return value;
+  };
+}
+
+const relativeFormat = memoByLocale((locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
+const dateFormat = memoByLocale(
+  (locale) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }),
+);
+const bytesFormat = memoByLocale((locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }));
+const collator = memoByLocale((locale) => new Intl.Collator(locale, { sensitivity: "base", numeric: true }));
+
+/** "hace 5 minutos", "ayer", "3 weeks ago"… */
+export function formatRelative(timestamp: number, locale: Locale, now = Date.now()): string {
   const seconds = Math.round((timestamp - now) / 1000);
-  if (Math.abs(seconds) < 45) return "ahora mismo";
+  const relative = relativeFormat(locale);
+  if (Math.abs(seconds) < JUST_NOW_SECONDS) return relative.format(0, "second");
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
   }
   return relative.format(Math.round(seconds / 60), "minute");
 }
 
-export function formatDate(timestamp: number): string {
-  return dateFormat.format(timestamp);
+export function formatDate(timestamp: number, locale: Locale): string {
+  return dateFormat(locale).format(timestamp);
 }
 
-const bytesFormat = new Intl.NumberFormat("es", { maximumFractionDigits: 1 });
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
+export function formatBytes(bytes: number, locale: Locale): string {
+  if (bytes < BYTES_PER_UNIT) return `${bytes} B`;
+  let value = bytes / BYTES_PER_UNIT;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  while (value >= BYTES_PER_UNIT && unit < BYTE_UNITS.length - 1) {
+    value /= BYTES_PER_UNIT;
     unit += 1;
   }
-  return `${bytesFormat.format(value)} ${units[unit]}`;
+  return `${bytesFormat(locale).format(value)} ${BYTE_UNITS[unit]}`;
+}
+
+/** Orden alfabético natural del idioma ("Tablero 2" antes que "Tablero 10"). */
+export function compareText(a: string, b: string, locale: Locale): number {
+  return collator(locale).compare(a, b);
 }

@@ -1,40 +1,31 @@
 import { toast } from "@/components/ui/toast";
+import { errorMessage, getMessages } from "@/i18n";
 import { createBackup, markBackupDone, restoreBackup, type RestoreResult } from "@/lib/backup/backup";
 import { downloadBlob } from "@/lib/blob";
 
 export async function downloadAndMarkBackup(): Promise<void> {
+  const t = getMessages();
   try {
     const { blob, fileName, boardCount } = await createBackup();
     downloadBlob(blob, fileName);
     await markBackupDone();
-    toast({
-      title: "Backup descargado",
-      description: `${boardCount} ${boardCount === 1 ? "tablero" : "tableros"} en ${fileName}.`,
-      variant: "success",
-    });
+    toast({ title: t.backup.downloaded, description: t.backup.downloadedDetail(boardCount, fileName), variant: "success" });
   } catch (error) {
     console.error(error);
-    toast({ title: "No se pudo crear el backup", variant: "error" });
+    toast({ title: t.backup.downloadFailed, description: errorMessage(error, t), variant: "error" });
   }
 }
 
 export function describeRestore({ added, updated, skipped }: RestoreResult): string {
-  const parts = [];
-  if (added) parts.push(`${added} nuevos`);
-  if (updated) parts.push(`${updated} actualizados`);
-  if (skipped) parts.push(`${skipped} sin cambios (aquí había una versión igual o más reciente)`);
-  return parts.join(", ") || "No había tableros en el backup.";
+  return getMessages().backup.summary(added, updated, skipped);
 }
 
 export async function restoreBackupWithToast(file: File): Promise<void> {
+  const t = getMessages();
   try {
     const result = await restoreBackup(file);
-    toast({ title: "Backup restaurado", description: describeRestore(result), variant: "success" });
+    toast({ title: t.backup.restored, description: describeRestore(result), variant: "success" });
   } catch (error) {
-    toast({
-      title: "No se pudo restaurar",
-      description: error instanceof Error ? error.message : undefined,
-      variant: "error",
-    });
+    toast({ title: t.backup.restoreFailed, description: errorMessage(error, t), variant: "error" });
   }
 }

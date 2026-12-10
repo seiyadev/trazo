@@ -145,7 +145,7 @@ test("the pen cancels a finger pan, and a palm mid-stroke does not cut the strok
   expect(elements[0].type).toBe("freedraw");
 
   await saveNow(page);
-  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  await expect(page.getByTestId("save-status")).toContainText("Guardado");
   expect(await readViewport(page, boardId)).toEqual(beforePalmMoves);
 });
 
@@ -167,7 +167,7 @@ test("pen settings: one-finger pan can be turned off from the editor menu", asyn
   // Un dedo ya no mueve el lienzo...
   await drag(page, "touch", FINGER_A, [center, offset(center, 60, 0), offset(center, 120, 0)]);
   await saveNow(page);
-  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  await expect(page.getByTestId("save-status")).toContainText("Guardado");
   expect(await readViewport(page, boardId)).toEqual(initial);
 
   // ...pero dos dedos siguen haciendo zoom.

@@ -132,6 +132,20 @@ describe("SaveController", () => {
     expect(onFreedrawWarning).toHaveBeenCalledWith(800);
   });
 
+  it("retries a failed save on flush", async () => {
+    const { board, controller, statuses } = await setup();
+    const put = vi.spyOn(db.scenes, "put").mockRejectedValueOnce(new Error("QuotaExceededError"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    controller.handleChange([el({ type: "rectangle" })], appState(), {});
+    await controller.flush();
+    expect(statuses.at(-1)).toBe("error");
+
+    await controller.flush();
+    expect(statuses.at(-1)).toBe("saved");
+    expect((await db.scenes.get(board.id))?.elements).toHaveLength(1);
+    put.mockRestore();
+  });
+
   it("ignores changes after dispose", async () => {
     const { board, controller } = await setup();
     await controller.dispose();

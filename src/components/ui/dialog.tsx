@@ -5,7 +5,8 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
-import { ModalLayer } from "@/components/ui/layer";
+import { containKeyboard, ModalLayer } from "@/components/ui/layer";
+import { useT } from "@/i18n";
 
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -40,7 +41,7 @@ function DialogOverlay({
 }
 
 const dialogContentVariants = cva(
-  "fixed top-1/2 left-1/2 z-(--z-modal) flex max-h-[calc(100dvh-32px)] w-full -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border-default bg-bg-elevated text-fg-default shadow-lg outline-hidden data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out",
+  "fixed top-1/2 left-1/2 z-(--z-modal) flex max-h-[calc(100dvh-32px)] w-full -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-elevated text-fg-default shadow-lg md:rounded-card outline-hidden data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out",
   {
     variants: {
       size: {
@@ -68,20 +69,24 @@ function DialogContent({
   children,
   size,
   showClose = true,
+  onKeyDown,
   ...props
 }: DialogContentProps) {
+  const t = useT();
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(dialogContentVariants({ size }), contentClassName)}
+        onKeyDown={containKeyboard(onKeyDown)}
         {...props}
       >
         <ModalLayer>
           <div
             data-slot="dialog-body"
-            className={cn("grid min-h-0 gap-4 overflow-y-auto overscroll-contain p-6", className)}
+            className={cn("grid min-h-0 gap-4 overflow-y-auto overscroll-contain p-6 md:p-8", className)}
           >
             {children}
           </div>
@@ -91,8 +96,8 @@ function DialogContent({
                 data-slot="dialog-close"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Cerrar"
-                className="absolute top-3 right-3 bg-bg-elevated"
+                aria-label={t.common.close}
+                className="absolute top-4 right-4 bg-bg-elevated md:top-5 md:right-5"
               >
                 <X size={16} strokeWidth={1.75} />
               </Button>
@@ -128,7 +133,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-display text-heading-sm text-fg-default", className)}
+      className={cn("font-display text-heading text-fg-default", className)}
       {...props}
     />
   );

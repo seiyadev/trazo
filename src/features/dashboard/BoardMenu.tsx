@@ -39,6 +39,7 @@ import { toast } from "@/components/ui/toast";
 import { exportBoardFile, exportBoardImage } from "@/features/dashboard/board-files";
 import { trashWithUndo } from "@/features/dashboard/board-actions";
 import { openDashboardDialog } from "@/features/dashboard/dashboard-dialog-store";
+import { errorMessage, getMessages, useT } from "@/i18n";
 import { duplicateBoard, moveBoardToFolder, restoreBoard, setFavorite, toggleBoardTag } from "@/lib/db/boards";
 import type { Board, Folder, Tag } from "@/lib/db/types";
 
@@ -77,11 +78,7 @@ async function run(task: () => Promise<unknown>, failure: string) {
   try {
     await task();
   } catch (error) {
-    toast({
-      title: failure,
-      description: error instanceof Error ? error.message : undefined,
-      variant: "error",
-    });
+    toast({ title: failure, description: errorMessage(error, getMessages()), variant: "error" });
   }
 }
 
@@ -95,18 +92,20 @@ interface BoardMenuItemsProps {
 export function BoardMenuItems({ kind, board, folders, tags }: BoardMenuItemsProps) {
   const M = kind === "dropdown" ? DROPDOWN : CONTEXT;
   const navigate = useNavigate();
+  const t = useT();
+  const m = t.boardMenu;
 
   if (board.deletedAt !== null) {
     return (
       <>
         <M.Item onSelect={() => void restoreBoard(board.id)}>
           {icon(ArchiveRestore)}
-          Restaurar
+          {m.restore}
         </M.Item>
         <M.Separator />
         <M.Item variant="danger" onSelect={() => openDashboardDialog({ kind: "purge", boards: [board] })}>
           {icon(Trash2)}
-          Eliminar para siempre…
+          {m.purge}
         </M.Item>
       </>
     );
@@ -118,39 +117,39 @@ export function BoardMenuItems({ kind, board, folders, tags }: BoardMenuItemsPro
     <>
       <M.Item onSelect={() => navigate(`/b/${board.id}`)}>
         {icon(ExternalLink)}
-        Abrir
+        {m.open}
       </M.Item>
       <M.Item onSelect={() => openDashboardDialog({ kind: "rename", board })}>
         {icon(Pencil)}
-        Renombrar…
+        {m.rename}
       </M.Item>
       <M.Item onSelect={() => void setFavorite(board.id, !favorite)}>
         {icon(favorite ? StarOff : Star)}
-        {favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+        {favorite ? m.removeFavorite : m.addFavorite}
       </M.Item>
       <M.Item
         onSelect={() =>
           void run(async () => {
             const copy = await duplicateBoard(board.id);
-            if (copy) toast({ title: `Creado “${copy.title}”` });
-          }, "No se pudo duplicar")
+            if (copy) toast({ title: m.duplicated(copy.title), variant: "success" });
+          }, m.duplicateFailed)
         }
       >
         {icon(Copy)}
-        Duplicar
+        {m.duplicate}
       </M.Item>
       <M.Separator />
       <M.Sub>
         <M.SubTrigger>
           {icon(FolderInput)}
-          Mover a carpeta
+          {m.moveToFolder}
         </M.SubTrigger>
         <M.SubContent>
           <M.RadioGroup
             value={board.folderId ?? NO_FOLDER_VALUE}
             onValueChange={(value) => void moveBoardToFolder(board.id, value === NO_FOLDER_VALUE ? null : value)}
           >
-            <M.RadioItem value={NO_FOLDER_VALUE}>Sin carpeta</M.RadioItem>
+            <M.RadioItem value={NO_FOLDER_VALUE}>{t.dashboard.views.noFolder}</M.RadioItem>
             {folders.map((folder) => (
               <M.RadioItem key={folder.id} value={folder.id}>
                 {folder.name}
@@ -160,14 +159,14 @@ export function BoardMenuItems({ kind, board, folders, tags }: BoardMenuItemsPro
           <M.Separator />
           <M.Item onSelect={() => openDashboardDialog({ kind: "folder", assignTo: board })}>
             {icon(FolderPlus)}
-            Nueva carpeta…
+            {m.newFolder}
           </M.Item>
         </M.SubContent>
       </M.Sub>
       <M.Sub>
         <M.SubTrigger>
           {icon(TagIcon)}
-          Etiquetas
+          {m.tags}
         </M.SubTrigger>
         <M.SubContent>
           {tags.map((tag) => (
@@ -178,38 +177,36 @@ export function BoardMenuItems({ kind, board, folders, tags }: BoardMenuItemsPro
               // Mantiene el menú abierto para alternar varias etiquetas.
               onSelect={(event: Event) => event.preventDefault()}
             >
-              <LabelChip color={tag.color} size="bar" className="w-4" />
+              <LabelChip color={tag.color} size="bar" decorative className="w-4" />
               {tag.name}
             </M.CheckboxItem>
           ))}
           {tags.length ? <M.Separator /> : null}
           <M.Item onSelect={() => openDashboardDialog({ kind: "tag", assignTo: board })}>
             {icon(TagIcon)}
-            Nueva etiqueta…
+            {m.newTag}
           </M.Item>
         </M.SubContent>
       </M.Sub>
       <M.Sub>
         <M.SubTrigger>
           {icon(Download)}
-          Exportar
+          {m.export}
         </M.SubTrigger>
         <M.SubContent>
-          <M.Item onSelect={() => void run(() => exportBoardFile(board), "No se pudo exportar")}>
-            Archivo .excalidraw
+          <M.Item onSelect={() => void run(() => exportBoardFile(board), m.exportFailed)}>{m.exportFile}</M.Item>
+          <M.Item onSelect={() => void run(() => exportBoardImage(board, "png"), m.exportFailed)}>
+            {m.exportPng}
           </M.Item>
-          <M.Item onSelect={() => void run(() => exportBoardImage(board, "png"), "No se pudo exportar")}>
-            Imagen PNG
-          </M.Item>
-          <M.Item onSelect={() => void run(() => exportBoardImage(board, "svg"), "No se pudo exportar")}>
-            Imagen SVG
+          <M.Item onSelect={() => void run(() => exportBoardImage(board, "svg"), m.exportFailed)}>
+            {m.exportSvg}
           </M.Item>
         </M.SubContent>
       </M.Sub>
       <M.Separator />
       <M.Item variant="danger" onSelect={() => trashWithUndo(board)}>
         {icon(Trash2)}
-        Mover a la papelera
+        {m.trash}
       </M.Item>
     </>
   );

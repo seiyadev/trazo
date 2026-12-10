@@ -1,23 +1,28 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo } from "react";
 
+import { useLocale } from "@/i18n";
 import { getLastBackupAt } from "@/lib/db/meta";
 import { db } from "@/lib/db/schema";
 import type { Board, Folder, Tag } from "@/lib/db/types";
-
-const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
+import { compareText } from "@/lib/format";
 
 /** `undefined` mientras la primera lectura está en curso. */
 export function useBoards(): Board[] | undefined {
   return useLiveQuery(() => db.boards.toArray(), []);
 }
 
-export function useFolders(): Folder[] {
-  return useLiveQuery(() => db.folders.orderBy("order").toArray(), [], []);
+/** `undefined` mientras carga: así un enlace a una carpeta borrada se distingue de "aún no se sabe". */
+export function useFolders(): Folder[] | undefined {
+  return useLiveQuery(() => db.folders.orderBy("order").toArray(), []);
 }
 
-export function useTags(): Tag[] {
-  return useLiveQuery(async () => (await db.tags.toArray()).sort((a, b) => collator.compare(a.name, b.name)), [], []);
+export function useTags(): Tag[] | undefined {
+  const locale = useLocale();
+  return useLiveQuery(
+    async () => (await db.tags.toArray()).sort((a, b) => compareText(a.name, b.name, locale)),
+    [locale],
+  );
 }
 
 export function useLastBackupAt(): number | null | undefined {
