@@ -1,4 +1,5 @@
 import { db } from "@/lib/db/schema";
+import type { ThumbnailImages } from "@/lib/db/thumbnails";
 import type { FileRecord } from "@/lib/db/types";
 import type { ExcalidrawElement } from "@/lib/excalidraw/types";
 
@@ -36,6 +37,16 @@ export function fileRecord(id: string, content = id): FileRecord {
     lastRetrieved: 1,
   };
 }
+
+/** Miniatura en ambos temas, con bytes distintos para saber cuál se guardó en cada campo. */
+export function thumbnailImages(): ThumbnailImages {
+  return {
+    light: new Blob(["light-png"], { type: "image/png" }),
+    dark: new Blob(["dark-png"], { type: "image/png" }),
+  };
+}
+
+export const decodeBytes = (data: ArrayBuffer | undefined) => (data ? new TextDecoder().decode(data) : undefined);
 
 /** Sustituto determinista de hashElementsVersion de Excalidraw. */
 export function fakeHash(elements: readonly ExcalidrawElement[]): number {

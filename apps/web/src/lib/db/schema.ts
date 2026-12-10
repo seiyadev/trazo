@@ -64,6 +64,17 @@ export function createDb(name = DB_NAME): TrazoDB {
       });
     });
 
+  // v3: miniaturas en tema claro y oscuro. Las anteriores solo traen la clara: se borran y el
+  // dashboard (o el editor al abrir el tablero) las vuelve a renderizar.
+  db.version(3)
+    .stores({})
+    .upgrade(async (tx) => {
+      await tx.table("thumbnails").clear();
+      await tx.table<Board>("boards").toCollection().modify((board) => {
+        board.thumbnailHash = null;
+      });
+    });
+
   return db;
 }
 

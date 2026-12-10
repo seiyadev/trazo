@@ -13,7 +13,7 @@ import { createTag } from "@/lib/db/tags";
 import type { Board } from "@/lib/db/types";
 import type { LibraryItems } from "@/lib/excalidraw/types";
 
-import { fileRecord, imageEl, resetDb, textEl } from "./helpers";
+import { fileRecord, imageEl, resetDb, textEl, thumbnailImages } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -28,7 +28,7 @@ async function seed() {
     appState: { viewBackgroundColor: "#fff9db" },
     files: [fileRecord("img", "png-bytes")],
     sceneHash: 99,
-    thumbnail: new Blob(["thumb"], { type: "image/png" }),
+    thumbnail: thumbnailImages(),
   });
   await setFavorite(board.id, true);
   await saveLibraryItems([{ id: "lib-1", status: "unpublished", elements: [], created: 1 }] as unknown as LibraryItems);
@@ -88,7 +88,9 @@ describe("backup", () => {
     expect(restored?.searchText).toContain("hola");
     expect((await db.scenes.get(board.id))?.fileIds).toEqual(["img"]);
     expect(new TextDecoder().decode((await db.files.get("img"))!.data)).toBe("png-bytes");
-    expect(await db.thumbnails.get(board.id)).toBeDefined();
+    // El respaldo solo trae la miniatura clara: queda pendiente para renderizar ambas.
+    expect(await db.thumbnails.get(board.id)).toBeUndefined();
+    expect(restored?.thumbnailHash).toBeNull();
     expect(await db.folders.get(folder.id)).toBeDefined();
     expect(await db.tags.get(tag.id)).toBeDefined();
     expect((await loadLibraryItems()).map((item) => item.id)).toEqual(["lib-1"]);
@@ -106,7 +108,10 @@ describe("backup", () => {
     // el renombrado posterior al respaldo se conserva.
     await db.boards.update(board.id, { updatedAt: board.updatedAt - 1000 });
     expect(await restoreBackup(blob)).toEqual({ added: 0, updated: 1, skipped: 0 });
-    expect((await db.boards.get(board.id))?.title).toBe("Local más nuevo");
+    const updated = await db.boards.get(board.id);
+    expect(updated?.title).toBe("Local más nuevo");
+    expect(updated?.thumbnailHash).toBeNull();
+    expect(await db.thumbnails.get(board.id)).toBeUndefined();
   });
 
   it("restores old backups without clocks and merges the scene instead of replacing it", async () => {

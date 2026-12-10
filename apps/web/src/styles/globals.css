@@ -406,7 +406,7 @@
   flex-shrink: 0;
 }
 
-/* Las miniaturas se renderizan en modo light; la UI dark aplica el filtro de canvas propio de Excalidraw. */
+/* El filtro con el que Excalidraw oscurece su lienzo: para lo que trazo pinta junto a él en tema oscuro. */
 @utility excalidraw-dark-filter {
   filter: invert(93%) hue-rotate(180deg);
 }

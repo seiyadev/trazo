@@ -25,8 +25,8 @@ interface BoardCardProps {
 export function BoardCard({ board, folders, tags }: BoardCardProps) {
   const t = useT();
   const locale = useLocale();
-  const thumbnail = useThumbnail(board.id);
   const dark = useTheme((state) => state.resolved === "dark");
+  const thumbnail = useThumbnail(board.id, dark);
   const inTrash = board.deletedAt !== null;
   const favorite = board.favoritedAt !== null;
   const boardTags = tags.filter((tag) => board.tagIds.includes(tag.id));
@@ -34,17 +34,21 @@ export function BoardCard({ board, folders, tags }: BoardCardProps) {
 
   const body = (
     <>
-      <div
-        className={cn(
-          "relative aspect-[4/3] overflow-hidden rounded-media",
-          thumbnail ? (dark ? "excalidraw-dark-filter" : undefined) : "bg-surface-2",
-        )}
-        // El color de canvas propio del tablero (dato del usuario) rellena alrededor de la imagen.
-        style={thumbnail ? { backgroundColor: thumbnail.background } : undefined}
-      >
+      <div className={cn("relative aspect-[4/3] overflow-hidden rounded-media", !thumbnail && "bg-surface-2")}>
         {/* Sin miniatura (tablero vacío o aún sin generar) queda la superficie lisa: un ícono de
             "imagen rota" sugeriría un error que no existe. */}
-        {thumbnail ? <img src={thumbnail.url} alt="" draggable={false} className="size-full object-contain" /> : null}
+        {thumbnail ? (
+          <>
+            {/* El color de canvas propio del tablero (dato del usuario) rellena alrededor de la
+                imagen; en oscuro, con el mismo filtro con el que Excalidraw pinta el lienzo. */}
+            <div
+              aria-hidden
+              className={cn("absolute inset-0", dark && "excalidraw-dark-filter")}
+              style={{ backgroundColor: thumbnail.background }}
+            />
+            <img src={thumbnail.url} alt="" draggable={false} className="relative size-full object-contain" />
+          </>
+        ) : null}
       </div>
       <div className="grid gap-1 px-1 pt-3">
         <h2 className="truncate font-display text-heading text-fg-default">{board.title}</h2>

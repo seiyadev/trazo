@@ -20,7 +20,7 @@ import { collectGarbageFiles } from "@/lib/db/files";
 import { loadBoardScene, saveBoardScene } from "@/lib/db/scenes";
 import { db } from "@/lib/db/schema";
 
-import { fileRecord, freedrawEl, imageEl, resetDb, textEl } from "./helpers";
+import { decodeBytes, fileRecord, freedrawEl, imageEl, resetDb, textEl, thumbnailImages } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -75,7 +75,7 @@ describe("boards repository", () => {
       appState: { viewBackgroundColor: "#fff" },
       files: [fileRecord("img-1")],
       sceneHash: 42,
-      thumbnail: new Blob(["thumb"]),
+      thumbnail: thumbnailImages(),
     });
     const copy = await duplicateBoard(board.id);
     expect(copy?.title).toBe("Original (copia)");
@@ -85,7 +85,9 @@ describe("boards repository", () => {
     expect((await createBoard()).title).toBe("Untitled");
     useLocaleStore.setState({ locale: "es-MX" });
     expect((await db.scenes.get(copy!.id))?.fileIds).toEqual(["img-1"]);
-    expect(await db.thumbnails.get(copy!.id)).toBeDefined();
+    const thumbnail = await db.thumbnails.get(copy!.id);
+    expect(decodeBytes(thumbnail?.data)).toBe("light-png");
+    expect(decodeBytes(thumbnail?.darkData)).toBe("dark-png");
     expect(await db.files.count()).toBe(1);
   });
 });

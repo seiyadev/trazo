@@ -5,6 +5,7 @@ import { getMessages } from "@/i18n";
 import { TRASH_RETENTION_DAYS, days } from "@/lib/constants";
 import { collectGarbageFiles } from "@/lib/db/files";
 import { db } from "@/lib/db/schema";
+import { DEFAULT_CANVAS_BACKGROUND, readThumbnailBytes, type ThumbnailImages } from "@/lib/db/thumbnails";
 import type {
   Board,
   BoardClocks,
@@ -72,7 +73,7 @@ export interface SceneContent {
 
 /** Tablero nuevo a partir de contenido importado (importación de archivo, duplicado de datos externos). */
 export async function createBoardFromScene(
-  input: CreateBoardInput & SceneContent & { thumbnail?: Blob | null },
+  input: CreateBoardInput & SceneContent & { thumbnail?: ThumbnailImages | null },
 ): Promise<Board> {
   const now = Date.now();
   const title = cleanTitle(input.title);
@@ -94,7 +95,7 @@ export async function createBoardFromScene(
   };
   const fileIds = collectFileIds(elements);
   const files = input.files.filter((file) => fileIds.includes(file.id));
-  const thumbnail = input.thumbnail ? await input.thumbnail.arrayBuffer() : null;
+  const thumbnail = input.thumbnail ? await readThumbnailBytes(input.thumbnail) : null;
 
   return db.transaction("rw", [db.boards, db.scenes, db.files, db.thumbnails, ...syncTables()], async () => {
     const board: Board = { ...draft, clocks: await newBoardClocks() };
@@ -108,9 +109,8 @@ export async function createBoardFromScene(
     if (thumbnail) {
       await db.thumbnails.put({
         boardId: board.id,
-        data: thumbnail,
-        mimeType: input.thumbnail?.type || "image/png",
-        background: input.appState.viewBackgroundColor ?? "#ffffff",
+        ...thumbnail,
+        background: input.appState.viewBackgroundColor ?? DEFAULT_CANVAS_BACKGROUND,
         sceneHash: input.sceneHash,
         updatedAt: now,
       });

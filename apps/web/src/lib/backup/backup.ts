@@ -19,6 +19,7 @@ import { getFileRecords } from "@/lib/db/files";
 import { loadLibraryItems, saveLibraryItems, setLastBackupAt } from "@/lib/db/meta";
 import { db } from "@/lib/db/schema";
 import { mergeElementsIntoScene, sceneTables } from "@/lib/db/scenes";
+import { invalidateThumbnail } from "@/lib/db/thumbnails";
 import type { Board, BoardClocks, FileRecord, Folder, FolderClocks, PersistedAppState, Tag, TagClocks } from "@/lib/db/types";
 import { parseExcalidrawFile, serializeExcalidrawFile } from "@/lib/backup/excalidraw-file";
 import { toBinaryFiles, toFileRecords, binaryFilesMap } from "@/lib/excalidraw/scene-utils";
@@ -144,7 +145,6 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
     const data = parseExcalidrawFile(strFromU8(fileBytes));
     const fileIds = collectFileIds(data.elements);
     const fileRecords: FileRecord[] = await toFileRecords(binaryFilesMap(data.files), fileIds);
-    const thumbBytes = entry.thumbnail ? entries[entry.thumbnail] : undefined;
     const { file: _file, thumbnail: _thumbnail, ...meta } = entry;
     void _file;
     void _thumbnail;
@@ -152,7 +152,7 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
       ...meta,
       // Respaldos anteriores al sync no traen relojes: valen lo que su fecha (pierden ante ediciones más nuevas).
       clocks: meta.clocks ?? legacyClocks(BOARD_FIELDS, meta.updatedAt),
-      thumbnailHash: thumbBytes ? meta.sceneHash : null,
+      thumbnailHash: null,
       searchText: buildSearchText(entry.title, data.elements),
     };
 
@@ -173,18 +173,8 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
       }
       const stored = await db.files.where("id").anyOf(fileIds).primaryKeys();
       await db.files.bulkPut(fileRecords.filter((file) => !stored.includes(file.id)));
-      if (thumbBytes) {
-        await db.thumbnails.put({
-          boardId: board.id,
-          data: new Uint8Array(thumbBytes).buffer,
-          mimeType: "image/png",
-          background: data.appState.viewBackgroundColor ?? "#ffffff",
-          sceneHash: board.sceneHash,
-          updatedAt: Date.now(),
-        });
-      } else {
-        await db.thumbnails.delete(board.id);
-      }
+      // El respaldo solo trae la miniatura clara: el dashboard renderiza las dos de nuevo.
+      await invalidateThumbnail(board.id);
     });
     if (existing) result.updated += 1;
     else result.added += 1;

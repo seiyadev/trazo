@@ -1,6 +1,6 @@
 import { FREEDRAW_WARN_THRESHOLD, SAVE_DEBOUNCE_MS, THUMBNAIL_DELAY_MS } from "@/lib/constants";
 import { saveBoardScene, saveViewport } from "@/lib/db/scenes";
-import { clearThumbnail, putThumbnail } from "@/lib/db/thumbnails";
+import { clearThumbnail, putThumbnail, type ThumbnailImages } from "@/lib/db/thumbnails";
 import type { BoardId, PersistedAppState, Viewport } from "@/lib/db/types";
 import {
   pickPersistedAppState,
@@ -22,7 +22,7 @@ export interface SaveControllerDeps {
     elements: readonly ExcalidrawElement[],
     appState: PersistedAppState,
     files: BinaryFiles,
-  ) => Promise<Blob>;
+  ) => Promise<ThumbnailImages>;
   /** Lo que se cargó, para que el primer onChange (mismo contenido) no guarde. */
   initial: {
     sceneHash: number;
@@ -218,8 +218,8 @@ export class SaveController {
       if (snapshot.elements.length === 0) {
         await clearThumbnail(this.deps.boardId, snapshot.hash);
       } else {
-        const blob = await this.deps.renderThumbnail(snapshot.elements, snapshot.appState, snapshot.files);
-        await putThumbnail(this.deps.boardId, blob, snapshot.hash, snapshot.appState.viewBackgroundColor);
+        const images = await this.deps.renderThumbnail(snapshot.elements, snapshot.appState, snapshot.files);
+        await putThumbnail(this.deps.boardId, images, snapshot.hash, snapshot.appState.viewBackgroundColor);
       }
       this.thumbnailHash = snapshot.hash;
     } catch (error) {

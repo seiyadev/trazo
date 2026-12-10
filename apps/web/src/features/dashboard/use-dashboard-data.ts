@@ -29,12 +29,15 @@ export function useLastBackupAt(): number | null | undefined {
   return useLiveQuery(() => getLastBackupAt(), []);
 }
 
-/** Object URL de la miniatura de un tablero (se revoca al cambiar o desmontar) + el color de su canvas. */
-export function useThumbnail(boardId: string): { url: string; background: string } | null {
+/**
+ * Object URL de la miniatura de un tablero en el tema activo (se revoca al cambiar o desmontar)
+ * + el color de su canvas.
+ */
+export function useThumbnail(boardId: string, dark: boolean): { url: string; background: string } | null {
   const record = useLiveQuery(async () => (await db.thumbnails.get(boardId)) ?? null, [boardId], null);
   const url = useMemo(
-    () => (record ? URL.createObjectURL(new Blob([record.data], { type: record.mimeType })) : null),
-    [record],
+    () => (record ? URL.createObjectURL(new Blob([dark ? record.darkData : record.data], { type: record.mimeType })) : null),
+    [record, dark],
   );
   useEffect(
     () => () => {

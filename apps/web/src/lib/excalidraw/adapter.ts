@@ -13,6 +13,7 @@ import {
   CaptureUpdateAction,
   Excalidraw,
   exportToBlob,
+  exportToCanvas,
   exportToSvg,
   getNonDeletedElements,
   getVisibleSceneBounds,
@@ -30,6 +31,7 @@ import {
 import type { ViewportBounds } from "@trazo/shared";
 
 import { THUMBNAIL_MAX_SIZE } from "@/lib/constants";
+import type { ThumbnailImages } from "@/lib/db/thumbnails";
 import type { DeviceSettings, PersistedAppState, SceneRecord } from "@/lib/db/types";
 import type {
   AppState,
@@ -40,7 +42,10 @@ import type {
   LibraryItems,
   OrderedExcalidrawElement,
 } from "@/lib/excalidraw/types";
+import { DARK_CANVAS_MATRIX } from "@/lib/excalidraw/color-matrix";
+import { canvasToPng, filterCanvas, preinvertImages } from "@/lib/excalidraw/dark-thumbnail";
 import { binaryFilesMap, pickPersistedAppState } from "@/lib/excalidraw/scene-utils";
+import { collectFileIds } from "@/lib/search";
 
 export { CaptureUpdateAction, Excalidraw, MainMenu, useHandleLibrary, WelcomeScreen };
 
@@ -144,26 +149,35 @@ export function buildRemoteInitialData(
   return { elements: restored.elements, appState: restored.appState, scrollToContent: restored.elements.length > 0 };
 }
 
-/** PNG pequeño para el dashboard, siempre en modo claro (la UI oscura aplica un filtro CSS). */
+/**
+ * PNG pequeños para el dashboard, uno por tema. El oscuro se pinta como en el editor: el lienzo
+ * se oscurece pero las imágenes conservan sus colores (un filtro CSS sobre el PNG claro las invertiría).
+ */
 export async function renderThumbnail(
   elements: readonly ExcalidrawElement[],
   appState: PersistedAppState,
   files: BinaryFiles,
-): Promise<Blob> {
-  return exportToBlob({
-    elements: getNonDeletedElements(elements),
-    appState: {
-      ...appState,
-      viewBackgroundColor: appState.viewBackgroundColor ?? "#ffffff",
-      exportBackground: true,
-      exportWithDarkMode: false,
-      exportEmbedScene: false,
-    },
-    files,
-    mimeType: "image/png",
-    maxWidthOrHeight: THUMBNAIL_MAX_SIZE,
-    exportPadding: 16,
-  });
+): Promise<ThumbnailImages> {
+  const visible = getNonDeletedElements(elements);
+  const render = (sceneFiles: BinaryFiles) =>
+    exportToCanvas({
+      elements: visible,
+      appState: {
+        ...appState,
+        viewBackgroundColor: appState.viewBackgroundColor ?? "#ffffff",
+        exportBackground: true,
+        exportWithDarkMode: false,
+        exportEmbedScene: false,
+      },
+      files: sceneFiles,
+      maxWidthOrHeight: THUMBNAIL_MAX_SIZE,
+      exportPadding: 16,
+    });
+  // Uno tras otro: dos lienzos a la vez pesan en un iPad.
+  const light = await canvasToPng(await render(files));
+  const dark = await render({ ...files, ...(await preinvertImages(files, collectFileIds(visible))) });
+  filterCanvas(dark, DARK_CANVAS_MATRIX);
+  return { light, dark: await canvasToPng(dark) };
 }
 
 export type ImageFormat = "png" | "svg";

@@ -43,8 +43,8 @@ export function useThumbnailRepair(boards: readonly Board[] | undefined) {
             continue;
           }
           const files = binaryFilesMap(await toBinaryFiles(await getFileRecords(scene.fileIds)));
-          const blob = await adapter.renderThumbnail(scene.elements, scene.appState, files);
-          await putThumbnail(boardId, blob, Number(hash), scene.appState.viewBackgroundColor);
+          const images = await adapter.renderThumbnail(scene.elements, scene.appState, files);
+          await putThumbnail(boardId, images, Number(hash), scene.appState.viewBackgroundColor);
         } catch (error) {
           console.warn("[trazo] thumbnail repair failed", boardId, error);
         }

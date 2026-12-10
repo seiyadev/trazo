@@ -63,6 +63,7 @@ Run from the repo root.
 - `src/lib/db/*` — Dexie schema and repositories (boards, scenes, files, thumbnails, folders, tags, meta).
 - `src/lib/excalidraw/adapter.ts` — the only runtime import of Excalidraw (restore, hash, thumbnails, import/export).
 - `src/lib/excalidraw/scene-utils.ts` — pure helpers (persisted appState, viewport, dataURL ↔ bytes).
+- `src/lib/excalidraw/color-matrix.ts` (pure) + `dark-thumbnail.ts` — the dark thumbnail variant: images pre-inverted and the whole canvas darkened on pixels, as the editor paints it.
 - `src/lib/excalidraw/save-controller.ts` — debounced autosave (300 ms), flush on hide/unload/route change, thumbnails; passes Excalidraw's deleted elements so they become tombstones.
 - `src/lib/sync/*` — device sync: `local-writes` (HLC stamps, outbox), `scene-merge` (pure), `records` (local ↔ protocol), `push` / `pull` / `files` / `engine` (one pass), `runner` (leader Web Lock `trazo:sync-leader`, triggers, retries), `channel` (BroadcastChannel `trazo:sync`), `state` (first sync, sign-out, wipe, tombstone pruning), `sync-store` (status), `poke` (the leader's socket.io `/sync` connection: pull when the server says the account changed).
 - `src/lib/excalidraw/board-lock.ts` — one editing tab per board (Web Locks + BroadcastChannel handoff).
@@ -126,6 +127,7 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - Pen input listens on `window` in the capture phase, before React and Excalidraw. Swallowing uses `stopImmediatePropagation` (Excalidraw adds its own window capture listener while editing text). `touchmove` is never intercepted: Excalidraw needs it to block iOS page zoom.
 - Synthetic pen events in e2e use `pointerId: 1`: Excalidraw calls `setPointerCapture`, which throws for unknown pointer ids.
 - IndexedDB cannot index booleans/null: favorites and trash use nullable timestamps; filters run in memory.
+- Thumbnails are stored per theme (`data` light, `darkData` dark). A CSS invert over the light PNG would invert images too, WebKit's canvas ignores `ctx.filter`, and Excalidraw 0.18.1's dark PNG export inverts images: the dark variant is filtered on pixels (`color-matrix.ts`). Backups carry only the light one, so a restore re-renders thumbnails.
 - Excalidraw freezes around 1000+ freehand strokes (#5788): the UI warns at `FREEDRAW_WARN_THRESHOLD`.
 - Excalidraw has no es-MX/en-US and silently falls back to English: pass `EXCALIDRAW_LANG[locale]`. It also writes its own code to `<html lang>`; `BoardEditor` restores the app's on unmount.
 - Excalidraw listens for shortcuts on `document`: modal wrappers stop keydown propagation (`containKeyboard`), or keys typed in a dialog would edit the canvas behind it.

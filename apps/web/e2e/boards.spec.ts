@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   backToDashboard,
@@ -14,6 +14,7 @@ import {
 } from "./helpers.ts";
 
 const FIXTURE = new URL("./fixtures/sample.excalidraw", import.meta.url).pathname;
+const PHOTO_FIXTURE = new URL("./fixtures/photo.excalidraw", import.meta.url).pathname;
 
 test("creates a board, draws, survives a reload and shows a thumbnail", async ({ page }) => {
   const boardId = await createBoardFromDashboard(page);
@@ -35,6 +36,80 @@ test("creates a board, draws, survives a reload and shows a thumbnail", async ({
   const arquitectura = card(page, "Arquitectura");
   await expect(arquitectura).toBeVisible();
   await expect(arquitectura.locator("img")).toHaveAttribute("src", /^blob:/, { timeout: 10_000 });
+});
+
+type Rgb = [number, number, number];
+interface ThumbnailSample {
+  light: { center: Rgb; corner: Rgb };
+  dark: { center: Rgb; corner: Rgb };
+  /** La tarjeta muestra los bytes de la variante oscura. */
+  showsDark: boolean;
+}
+
+/** Decodifica las dos variantes guardadas de la única miniatura y la que muestra la tarjeta. */
+async function sampleThumbnail(page: Page, shownUrl: string): Promise<ThumbnailSample> {
+  return page.evaluate(async (url) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("trazo");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const [record] = await new Promise<{ data: ArrayBuffer; darkData: ArrayBuffer }[]>((resolve, reject) => {
+      const request = db.transaction("thumbnails").objectStore("thumbnails").getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    const sample = async (data: ArrayBuffer) => {
+      const bitmap = await createImageBitmap(new Blob([data], { type: "image/png" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      const at = (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data.slice(0, 3)) as Rgb;
+      return { center: at(bitmap.width >> 1, bitmap.height >> 1), corner: at(1, 1) };
+    };
+    const shown = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const dark = new Uint8Array(record.darkData);
+    return {
+      light: await sample(record.data),
+      dark: await sample(record.darkData),
+      showsDark: shown.length === dark.length && shown.every((byte, index) => byte === dark[index]),
+    };
+  }, shownUrl);
+}
+
+/** El fixture de la foto con una imagen blanca: en oscuro el papel cambia y la imagen no. */
+async function whiteImageBoard(page: Page): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
+  const white = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 8;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, 8, 8);
+    return canvas.toDataURL("image/png");
+  });
+  const scene = JSON.parse(await readFile(PHOTO_FIXTURE, "utf8"));
+  for (const file of Object.values<{ dataURL: string }>(scene.files)) file.dataURL = white;
+  return { name: "blanco.excalidraw", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(scene)) };
+}
+
+test("dark theme thumbnails darken the canvas but keep the image colors", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("trazo:theme", "dark"));
+  await page.reload();
+  await page.getByTestId("import-input").setInputFiles(await whiteImageBoard(page));
+  const thumbnail = card(page, "blanco").locator("img");
+  await expect(thumbnail).toHaveAttribute("src", /^blob:/);
+
+  const { light, dark, showsDark } = await sampleThumbnail(page, (await thumbnail.getAttribute("src"))!);
+  expect(showsDark).toBe(true);
+  for (const channel of [...light.corner, ...light.center]) expect(channel).toBeGreaterThan(240);
+  // El papel blanco se oscurece como en el editor (#121212)…
+  for (const channel of dark.corner) expect(channel).toBeLessThan(40);
+  // …y la imagen blanca sigue clara: invertida con el papel quedaría igual de oscura.
+  for (const channel of dark.center) expect(channel).toBeGreaterThan(200);
 });
 
 test("finds a board by the text inside it", async ({ page }) => {

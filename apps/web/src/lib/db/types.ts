@@ -78,8 +78,10 @@ export interface FileRecord {
 
 export interface ThumbnailRecord {
   boardId: BoardId;
-  /** Bytes PNG. */
+  /** PNG para el tema claro. */
   data: ArrayBuffer;
+  /** PNG para el tema oscuro, como lo pinta Excalidraw: oscurece el lienzo sin invertir las imágenes. */
+  darkData: ArrayBuffer;
   mimeType: string;
   /** Fondo del canvas, para rellenar la tarjeta alrededor de la imagen (letterboxing). */
   background: string;

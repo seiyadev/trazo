@@ -5,7 +5,7 @@ import { db } from "@/lib/db/schema";
 import { SaveController, type SaveStatus } from "@/lib/excalidraw/save-controller";
 import type { AppState, BinaryFiles, ExcalidrawElement } from "@/lib/excalidraw/types";
 
-import { el, fakeHash, freedrawEl, imageEl, resetDb } from "./helpers";
+import { decodeBytes, el, fakeHash, freedrawEl, imageEl, resetDb, thumbnailImages } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -26,7 +26,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgo=";
 async function setup(overrides: { freedrawCount?: number } = {}) {
   const board = await createBoard();
   const statuses: SaveStatus[] = [];
-  const renderThumbnail = vi.fn(async () => new Blob(["png"], { type: "image/png" }));
+  const renderThumbnail = vi.fn(async () => thumbnailImages());
   const onFreedrawWarning = vi.fn();
   const controller = new SaveController({
     boardId: board.id,
@@ -114,7 +114,9 @@ describe("SaveController", () => {
     controller.handleChange([el({ type: "rectangle" })], appState(), {});
     await controller.flush({ final: true });
     expect(renderThumbnail).toHaveBeenCalledTimes(1);
-    expect(await db.thumbnails.get(board.id)).toBeDefined();
+    const thumbnail = await db.thumbnails.get(board.id);
+    expect(decodeBytes(thumbnail?.data)).toBe("light-png");
+    expect(decodeBytes(thumbnail?.darkData)).toBe("dark-png");
     const saved = await db.boards.get(board.id);
     expect(saved?.thumbnailHash).toBe(saved?.sceneHash);
     await controller.flush({ final: true });
