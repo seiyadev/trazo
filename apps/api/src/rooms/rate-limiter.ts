@@ -1,6 +1,9 @@
-/** Mensajes por segundo sostenidos y ráfaga permitida por conexión. */
-const RATE_PER_SECOND = 60;
-const RATE_BURST = 120;
+/**
+ * Mensajes por segundo sostenidos y ráfaga permitida por conexión. Un cliente normal manda como
+ * mucho ~60/s (escena y puntero a 20/s, presencia y vista a 10/s): el resto es margen.
+ */
+export const RATE_PER_SECOND = 100;
+export const RATE_BURST = 200;
 
 /** Cubeta de fichas: aguanta ráfagas de trazos pero corta a quien inunda. */
 export class RateLimiter {

@@ -397,6 +397,15 @@
   --color-selection: var(--violet-500);
 }
 
+/*
+ * Avatares de la sala (escritorio): Excalidraw cabe tantos como deja el ancho sobrante, y la barra
+ * de trazo en la misma esquina lo dejaba en cero (solo "+N"). Con este mínimo se ve al menos uno.
+ */
+:root .excalidraw .UserList__wrapper {
+  min-width: 5rem;
+  flex-shrink: 0;
+}
+
 /* Las miniaturas se renderizan en modo light; la UI dark aplica el filtro de canvas propio de Excalidraw. */
 @utility excalidraw-dark-filter {
   filter: invert(93%) hue-rotate(180deg);

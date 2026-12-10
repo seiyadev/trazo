@@ -1,13 +1,20 @@
-import { compareElementOrder, type SyncElement } from "@trazo/shared";
+import { compareElementOrder, type Presence, ROOM_MAX_SELECTION, type SyncElement } from "@trazo/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchRoomFile, type RoomAccess, uploadRoomFile } from "@/lib/api/rooms";
-import { CaptureUpdateAction, reconcileWithRemote, restoreRemoteElements } from "@/lib/excalidraw/adapter";
-import type { BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawProps } from "@/lib/excalidraw/types";
+import {
+  CaptureUpdateAction,
+  reconcileWithRemote,
+  restoreRemoteElements,
+  viewportForBounds,
+  visibleBounds,
+} from "@/lib/excalidraw/adapter";
+import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawProps } from "@/lib/excalidraw/types";
 import { Collaborators } from "@/lib/room/collaborators";
 import type { Identity } from "@/lib/room/identity";
+import { IdleTracker } from "@/lib/room/idle";
 import { RoomFiles } from "@/lib/room/room-files";
-import { type RoomEnd, RoomSession, type Snapshot } from "@/lib/room/room-session";
+import { INITIAL_PRESENCE, type RoomEnd, RoomSession, type Snapshot } from "@/lib/room/room-session";
 
 export type LiveRoomPhase = "connecting" | "live" | "reconnecting" | "ended";
 
@@ -34,6 +41,14 @@ const INITIAL: LiveRoomState = { phase: "connecting", peers: 0, end: null };
 /** Estado de una sala concreta: al cambiar de sala, lo de la anterior no cuenta. */
 type KeyedState = LiveRoomState & { roomId: string | null };
 
+/** Eventos que cuentan como actividad para la presencia (`idle` tras un rato sin ninguno). */
+const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
+
+/** Selección del editor en el formato del protocolo: ordenada y con tope. */
+function selectionOf(appState: AppState): string[] {
+  return Object.keys(appState.selectedElementIds).sort().slice(0, ROOM_MAX_SELECTION);
+}
+
 /** Elementos de la sala → elementos del editor, en orden de canvas (restore no reasigna índices). */
 function toEditorElements(elements: readonly SyncElement[]) {
   return restoreRemoteElements([...elements].sort(compareElementOrder));
@@ -48,9 +63,13 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
   const apiRef = useRef(api);
   const sessionRef = useRef<RoomSession | null>(null);
   const filesRef = useRef<RoomFiles | null>(null);
+  const collaboratorsRef = useRef<Collaborators | null>(null);
   const pendingRef = useRef<SyncElement[][]>([]);
   /** Imágenes del último cambio: la sesión manda con retraso y sube las de lo que salió. */
   const latestFilesRef = useRef<BinaryFiles>({});
+  /** Presencia propia (selección + actividad) y la última selección vista, para no recalcularla. */
+  const presenceRef = useRef<Presence>(INITIAL_PRESENCE);
+  const selectionRef = useRef<AppState["selectedElementIds"] | null>(null);
   const handlersRef = useRef({ onSnapshot, onEnd });
   useEffect(() => {
     handlersRef.current = { onSnapshot, onEnd };
@@ -73,6 +92,21 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
     sessionRef.current?.sendScene(elements);
   }, []);
 
+  const updatePresence = useCallback((patch: Partial<Presence>) => {
+    presenceRef.current = { ...presenceRef.current, ...patch };
+    sessionRef.current?.sendPresence(presenceRef.current);
+  }, []);
+
+  // Clic en un avatar: Excalidraw sigue esa vista y la sala avisa a quien se sigue (el prop
+  // `onUserFollow` no se llama en 0.18.1; solo la suscripción imperativa).
+  useEffect(() => {
+    if (!api) return;
+    return api.onUserFollow(({ userToFollow, action }) => {
+      if (action === "FOLLOW") sessionRef.current?.follow(userToFollow.socketId);
+      else sessionRef.current?.unfollow(userToFollow.socketId);
+    });
+  }, [api]);
+
   useEffect(() => {
     apiRef.current = api;
     if (!api || pendingRef.current.length === 0) return;
@@ -87,6 +121,7 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
     if (!accessId || !accessToken) return;
     const room = { id: accessId, token: accessToken };
     const collaborators = new Collaborators();
+    collaboratorsRef.current = collaborators;
     let selfId: string | null = null;
     const showCollaborators = () => apiRef.current?.updateScene({ collaborators: collaborators.toMap() });
     const files = new RoomFiles(
@@ -122,6 +157,18 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
         onPointer: (peerId, pointer, button) => {
           if (collaborators.setPointer(peerId, pointer, button)) showCollaborators();
         },
+        onPresence: (peerId, presence) => {
+          if (collaborators.setPresence(peerId, presence)) showCollaborators();
+        },
+        onViewport: (bounds) => {
+          const editor = apiRef.current;
+          if (!editor) return;
+          // Mover la vista con updateScene no corta el seguimiento (un paneo propio sí).
+          editor.updateScene({
+            appState: viewportForBounds(bounds, editor.getAppState()),
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        },
         onConnection: (connected) => {
           if (!connected) setState({ phase: "reconnecting" });
         },
@@ -135,20 +182,47 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
       },
     });
     sessionRef.current = session;
+    presenceRef.current = INITIAL_PRESENCE;
+    selectionRef.current = null;
+
+    const idle = new IdleTracker((state) => updatePresence({ state }));
+    const onActivity = () => idle.activity();
+    const onVisibility = () => idle.visibility(document.visibilityState === "hidden");
+    for (const event of ACTIVITY_EVENTS) window.addEventListener(event, onActivity, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
 
     return () => {
+      idle.stop();
+      for (const event of ACTIVITY_EVENTS) window.removeEventListener(event, onActivity);
+      document.removeEventListener("visibilitychange", onVisibility);
       session.stop();
       files.stop();
       if (sessionRef.current === session) sessionRef.current = null;
+      if (collaboratorsRef.current === collaborators) collaboratorsRef.current = null;
       if (filesRef.current === files) filesRef.current = null;
       pendingRef.current = [];
       apiRef.current?.updateScene({ collaborators: new Map() });
     };
-  }, [accessId, accessToken, identity, applyRemote, sendScene]);
+  }, [accessId, accessToken, identity, applyRemote, sendScene, updatePresence]);
 
+  /** Cada cambio del editor: la escena, la selección (si cambió) y la vista para quien la sigue. */
   const onSceneChange = useCallback(
-    (elements: readonly SyncElement[], files: BinaryFiles) => sendScene(elements, files),
-    [sendScene],
+    (elements: readonly SyncElement[], appState: AppState, files: BinaryFiles) => {
+      sendScene(elements, files);
+      // Excalidraw arranca con su propio appState (sin colaboradores) aunque ya se le hayan dado:
+      // el invitado lo monta después del snapshot. Se vuelven a pasar cuando no coinciden.
+      const collaborators = collaboratorsRef.current;
+      if (collaborators && appState.collaborators.size !== collaborators.count()) {
+        apiRef.current?.updateScene({ collaborators: collaborators.toMap() });
+      }
+      if (appState.selectedElementIds !== selectionRef.current) {
+        selectionRef.current = appState.selectedElementIds;
+        updatePresence({ selectedElementIds: selectionOf(appState) });
+      }
+      sessionRef.current?.sendViewport(visibleBounds(appState));
+    },
+    [sendScene, updatePresence],
   );
   const onPointerUpdate = useCallback((payload: PointerPayload) => {
     sessionRef.current?.sendPointer(

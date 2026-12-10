@@ -1,5 +1,13 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { ROOM_MAX_PEERS, ROOM_PERSIST_DELAY_MS, ROOM_PERSIST_MAX_WAIT_MS, type ServerMessage, type SyncElement } from "@trazo/shared";
+import {
+  type Presence,
+  ROOM_MAX_PEERS,
+  ROOM_PERSIST_DELAY_MS,
+  ROOM_PERSIST_MAX_WAIT_MS,
+  type ServerMessage,
+  type SyncElement,
+  type ViewportBounds,
+} from "@trazo/shared";
 import { type SyncChange, SyncEvents } from "../sync/sync-events.js";
 import { SyncService } from "../sync/sync.service.js";
 import { LiveRoom, type RoomMember } from "./live-room.js";
@@ -58,7 +66,7 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy {
     const room = await this.getOrLoad(ref);
     if (!room) return { joined: false, reason: "not-found" };
     if (room.members.size >= ROOM_MAX_PEERS) return { joined: false, reason: "full" };
-    room.members.add(member);
+    room.add(member);
     member.send(room.snapshotFor(member));
     room.broadcast({ type: "peers", peers: room.peers() }, member);
     return { joined: true };
@@ -66,7 +74,7 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy {
 
   async leave(roomId: string, member: RoomMember): Promise<void> {
     const room = this.rooms.get(roomId);
-    if (!room || !room.members.delete(member)) return;
+    if (!room?.remove(member)) return;
     room.broadcast({ type: "peers", peers: room.peers() });
     if (room.members.size === 0) await this.unload(room);
   }
@@ -78,8 +86,19 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy {
   }
 
   relay(roomId: string, from: RoomMember, message: ServerMessage): void {
-    const room = this.rooms.get(roomId);
-    if (room?.members.has(from)) room.broadcast(message, from);
+    this.roomOf(roomId, from)?.broadcast(message, from);
+  }
+
+  updatePresence(roomId: string, member: RoomMember, presence: Presence): void {
+    this.roomOf(roomId, member)?.setPresence(member, presence);
+  }
+
+  follow(roomId: string, member: RoomMember, peerId: string | null): void {
+    this.roomOf(roomId, member)?.follow(member, peerId);
+  }
+
+  relayViewport(roomId: string, member: RoomMember, bounds: ViewportBounds): void {
+    this.roomOf(roomId, member)?.relayViewport(member, bounds);
   }
 
   /** Revocar o borrar el tablero: guarda lo pendiente, avisa y cierra todas las conexiones. */
@@ -91,6 +110,12 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy {
     for (const member of room.members) member.close();
     room.members.clear();
     this.forget(room);
+  }
+
+  /** La sala de un miembro que sigue dentro (un mensaje tardío tras salir no hace nada). */
+  private roomOf(roomId: string, member: RoomMember): LiveRoom | undefined {
+    const room = this.rooms.get(roomId);
+    return room?.members.has(member) ? room : undefined;
   }
 
   private async getOrLoad(ref: RoomRef): Promise<LiveRoom | null> {

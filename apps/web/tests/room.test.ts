@@ -1,14 +1,27 @@
-import { type Peer, ROOM_MAX_ELEMENTS_PER_MESSAGE, ROOM_NAMESPACE, ROOM_POINTER_INTERVAL_MS, ROOM_SCENE_INTERVAL_MS, type ServerMessage, SYNC_NAMESPACE, toSocketEvent } from "@trazo/shared";
+import {
+  type Peer,
+  ROOM_MAX_ELEMENTS_PER_MESSAGE,
+  ROOM_NAMESPACE,
+  ROOM_POINTER_INTERVAL_MS,
+  ROOM_PRESENCE_INTERVAL_MS,
+  ROOM_SCENE_INTERVAL_MS,
+  ROOM_VIEWPORT_INTERVAL_MS,
+  type ServerMessage,
+  SYNC_NAMESPACE,
+  toSocketEvent,
+} from "@trazo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { enUS } from "@/i18n/messages/en-US";
 import { esMX } from "@/i18n/messages/es-MX";
 import { Collaborators } from "@/lib/room/collaborators";
 import { COLLABORATOR_COLORS, guestIdentity } from "@/lib/room/identity";
+import { IDLE_AFTER_MS, IdleTracker } from "@/lib/room/idle";
 import { FILE_MAX_ATTEMPTS, FILE_RETRY_MS, RoomFiles } from "@/lib/room/room-files";
 import { type RoomHandlers, RoomSession } from "@/lib/room/room-session";
 import { chunkElements, SceneTracker } from "@/lib/room/scene-tracker";
 import { onServerMessage, type RealtimeSocket, SERVER_DISCONNECT } from "@/lib/room/socket";
+import { TrailingThrottle } from "@/lib/room/throttle";
 import { openPokeChannel } from "@/lib/sync/poke";
 
 type Listener = (...args: never[]) => void;
@@ -105,7 +118,15 @@ const el = (id: string, version: number, extra: Record<string, unknown> = {}) =>
   ...extra,
 });
 
-const peer = (id: string): Peer => ({ id, name: id, color: { background: "#fff", stroke: "#000" }, isOwner: false });
+const peer = (id: string, extra: Partial<Peer> = {}): Peer => ({
+  id,
+  name: id,
+  color: { background: "#fff", stroke: "#000" },
+  isOwner: false,
+  state: "active",
+  selectedElementIds: [],
+  ...extra,
+});
 
 describe("socket", () => {
   it("passes on valid server messages only", () => {
@@ -152,6 +173,8 @@ describe("room session", () => {
       onElements: vi.fn(),
       onPeers: vi.fn(),
       onPointer: vi.fn(),
+      onPresence: vi.fn(),
+      onViewport: vi.fn(),
       onConnection: vi.fn(),
       onSent: vi.fn(),
       onEnd: vi.fn(),
@@ -270,6 +293,154 @@ describe("room session", () => {
   });
 });
 
+describe("room session presence and follow", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function joined() {
+    const factory = socketFactory();
+    const handlers = {
+      onSnapshot: vi.fn(),
+      onElements: vi.fn(),
+      onPeers: vi.fn(),
+      onPointer: vi.fn(),
+      onPresence: vi.fn(),
+      onViewport: vi.fn(),
+      onConnection: vi.fn(),
+      onSent: vi.fn(),
+      onEnd: vi.fn(),
+    } satisfies RoomHandlers;
+    const session = new RoomSession({
+      roomId: "r1",
+      token: "t",
+      identity: { name: "Nutria", color: { background: "#a5d8ff", stroke: "#1971c2" } },
+      handlers,
+      createSocket: factory.create,
+    });
+    const socket = factory.last();
+    socket.connect();
+    const snapshot: ServerMessage = { type: "snapshot", title: "T", appState: {}, elements: [], you: peer("me"), peers: [peer("a")] };
+    socket.receive(snapshot);
+    return { socket, handlers, session, snapshot };
+  }
+
+  it("sends presence only when it changes, at most once per interval, and again after a reconnect", () => {
+    const { socket, session, snapshot } = joined();
+    session.sendPresence({ state: "active", selectedElementIds: [] });
+    expect(socket.sentOf("presence")).toEqual([]);
+    session.sendPresence({ state: "active", selectedElementIds: ["1"] });
+    session.sendPresence({ state: "active", selectedElementIds: ["1", "2"] });
+    session.sendPresence({ state: "idle", selectedElementIds: ["1", "2"] });
+    expect(socket.sentOf("presence")).toEqual([{ state: "active", selectedElementIds: ["1"] }]);
+    vi.advanceTimersByTime(ROOM_PRESENCE_INTERVAL_MS);
+    expect(socket.sentOf("presence").at(-1)).toEqual({ state: "idle", selectedElementIds: ["1", "2"] });
+
+    // Conexión nueva: la sala la cree activa y sin selección, así que se manda otra vez.
+    socket.drop();
+    socket.connect();
+    socket.receive(snapshot);
+    vi.advanceTimersByTime(ROOM_PRESENCE_INTERVAL_MS);
+    expect(socket.sentOf("presence")).toHaveLength(3);
+  });
+
+  it("passes on others' presence", () => {
+    const { socket, handlers } = joined();
+    socket.receive({ type: "presence", peerId: "a", state: "away", selectedElementIds: ["x"] });
+    expect(handlers.onPresence).toHaveBeenCalledWith("a", { state: "away", selectedElementIds: ["x"] });
+  });
+
+  it("sends the viewport only while someone follows, starting with the current one", () => {
+    const { socket, session } = joined();
+    session.sendViewport([0, 0, 100, 100]);
+    expect(socket.sentOf("viewport")).toEqual([]);
+
+    socket.receive({ type: "followers", count: 1 });
+    expect(socket.sentOf("viewport")).toEqual([{ bounds: [0, 0, 100, 100] }]);
+    session.sendViewport([0, 0, 100, 100]);
+    session.sendViewport([10, 0, 110, 100]);
+    session.sendViewport([20, 0, 120, 100]);
+    vi.advanceTimersByTime(ROOM_VIEWPORT_INTERVAL_MS);
+    expect(socket.sentOf("viewport")).toEqual([{ bounds: [0, 0, 100, 100] }, { bounds: [20, 0, 120, 100] }]);
+
+    socket.receive({ type: "followers", count: 0 });
+    vi.advanceTimersByTime(ROOM_VIEWPORT_INTERVAL_MS);
+    session.sendViewport([30, 0, 130, 100]);
+    vi.advanceTimersByTime(ROOM_VIEWPORT_INTERVAL_MS);
+    expect(socket.sentOf("viewport")).toHaveLength(2);
+  });
+
+  it("follows one peer at a time and applies only that peer's viewport", () => {
+    const { socket, handlers, session } = joined();
+    session.follow("a");
+    session.follow("a");
+    expect(socket.sentOf("follow")).toEqual([{ peerId: "a" }]);
+    socket.receive({ type: "viewport", peerId: "b", bounds: [0, 0, 1, 1] });
+    socket.receive({ type: "viewport", peerId: "a", bounds: [5, 5, 50, 50] });
+    expect(handlers.onViewport).toHaveBeenCalledExactlyOnceWith([5, 5, 50, 50]);
+
+    // Excalidraw avisa "dejar de seguir a b" después de "seguir a a": no corta el seguimiento.
+    session.unfollow("b");
+    session.unfollow("a");
+    expect(socket.sentOf("follow")).toEqual([{ peerId: "a" }, { peerId: null }]);
+  });
+});
+
+describe("idle tracker", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("goes idle after a quiet while, away while hidden, and active again with activity", () => {
+    const changes: string[] = [];
+    const tracker = new IdleTracker((state) => changes.push(state));
+    vi.advanceTimersByTime(IDLE_AFTER_MS / 2);
+    tracker.activity();
+    vi.advanceTimersByTime(IDLE_AFTER_MS / 2);
+    expect(tracker.current()).toBe("active");
+    vi.advanceTimersByTime(IDLE_AFTER_MS / 2);
+    expect(changes).toEqual(["idle"]);
+
+    tracker.activity();
+    tracker.visibility(true);
+    tracker.activity();
+    expect(tracker.current()).toBe("away");
+    vi.advanceTimersByTime(IDLE_AFTER_MS * 2);
+    tracker.visibility(false);
+    expect(changes).toEqual(["idle", "active", "away", "active"]);
+    tracker.stop();
+  });
+});
+
+describe("trailing throttle", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("sends the first value at once and the latest after the interval", () => {
+    const sent: number[] = [];
+    const throttle = new TrailingThrottle<number>(100, (value) => (sent.push(value), true));
+    throttle.push(1);
+    throttle.push(2);
+    throttle.push(3);
+    expect(sent).toEqual([1]);
+    vi.advanceTimersByTime(100);
+    expect(sent).toEqual([1, 3]);
+    vi.advanceTimersByTime(100);
+    throttle.push(4);
+    expect(sent).toEqual([1, 3, 4]);
+    throttle.push(5);
+    throttle.cancel();
+    vi.advanceTimersByTime(100);
+    expect(sent).toEqual([1, 3, 4]);
+  });
+
+  it("does not wait after a value that was not sent", () => {
+    const sent: number[] = [];
+    const throttle = new TrailingThrottle<number>(100, (value) => value > 1 && (sent.push(value), true));
+    throttle.push(1);
+    throttle.push(2);
+    expect(sent).toEqual([2]);
+  });
+});
+
 describe("collaborators", () => {
   it("lists the others with their last pointer", () => {
     const collaborators = new Collaborators();
@@ -283,6 +454,18 @@ describe("collaborators", () => {
     collaborators.setPeers([peer("b")], "me");
     collaborators.setPeers([peer("a"), peer("b")], "me");
     expect(collaborators.toMap().get("a" as never)?.pointer).toBeUndefined();
+  });
+
+  it("shows each one's selection and activity", () => {
+    const collaborators = new Collaborators();
+    collaborators.setPeers([peer("a", { state: "idle", selectedElementIds: ["1"] })], "me");
+    expect(collaborators.toMap().get("a" as never)).toMatchObject({ userState: "idle", selectedElementIds: { "1": true } });
+    expect(collaborators.setPresence("a", { state: "away", selectedElementIds: ["2", "3"] })).toBe(true);
+    expect(collaborators.setPresence("ghost", { state: "away", selectedElementIds: [] })).toBe(false);
+    expect(collaborators.toMap().get("a" as never)).toMatchObject({
+      userState: "away",
+      selectedElementIds: { "2": true, "3": true },
+    });
   });
 });
 

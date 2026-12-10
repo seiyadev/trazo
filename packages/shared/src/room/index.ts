@@ -21,6 +21,12 @@ export const ROOM_MAX_PEERS = 20;
 export const ROOM_POINTER_INTERVAL_MS = 50;
 /** Cada cuánto como mucho un cliente manda cambios de la escena (un trazo cambia en cada cuadro). */
 export const ROOM_SCENE_INTERVAL_MS = 50;
+/** Cada cuánto como mucho un cliente manda su presencia (selección, inactividad). */
+export const ROOM_PRESENCE_INTERVAL_MS = 100;
+/** Cada cuánto como mucho manda lo que ve quien tiene seguidores. */
+export const ROOM_VIEWPORT_INTERVAL_MS = 100;
+/** Elementos seleccionados que se comparten como mucho (seleccionar todo en un tablero enorme). */
+export const ROOM_MAX_SELECTION = 1000;
 /** El servidor guarda los cambios de la sala con este retraso (y como mucho cada 5 s). */
 export const ROOM_PERSIST_DELAY_MS = 1000;
 export const ROOM_PERSIST_MAX_WAIT_MS = 5000;
@@ -37,13 +43,28 @@ export const WS_REJECT = {
 export const ROOM_END_REASONS = ["revoked", "deleted", "not-found", "full"] as const;
 
 const colorSchema = z.object({ background: z.string().max(32), stroke: z.string().max(32) });
+const ELEMENT_ID_MAX = 64;
+const PEER_ID_MAX = 64;
+
+/** Activo, sin tocar nada un rato (`idle`) o con la pestaña en segundo plano (`away`). */
+export const PEER_STATES = ["active", "idle", "away"] as const;
+
+/** Lo que cada quien muestra a los demás además de su puntero. */
+export const presenceSchema = z.object({
+  state: z.enum(PEER_STATES),
+  selectedElementIds: z.array(z.string().max(ELEMENT_ID_MAX)).max(ROOM_MAX_SELECTION),
+});
 
 export const peerSchema = z.object({
   id: z.string(),
   name: z.string().max(NAME_MAX),
   color: colorSchema,
   isOwner: z.boolean(),
+  ...presenceSchema.shape,
 });
+
+/** Lo que ve alguien, en coordenadas de la escena: `[x1, y1, x2, y2]`. */
+const boundsSchema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()]);
 
 const pointerSchema = z.object({
   x: z.number().finite(),
@@ -63,6 +84,11 @@ export const roomAuthSchema = z.object({
 export const roomClientEvents = {
   elements: z.object({ elements: z.array(syncElementSchema).max(ROOM_MAX_ELEMENTS_PER_MESSAGE) }),
   pointer: z.object({ pointer: pointerSchema, button: z.enum(["up", "down"]) }),
+  presence: presenceSchema,
+  /** Empezar a seguir a alguien (su vista) o dejar de seguir (`null`). */
+  follow: z.object({ peerId: z.string().max(PEER_ID_MAX).nullable() }),
+  /** Lo que ve quien tiene seguidores; el servidor lo manda solo a ellos. */
+  viewport: z.object({ bounds: boundsSchema }),
 };
 
 /**
@@ -81,6 +107,10 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("elements"), elements: z.array(syncElementSchema) }),
   z.object({ type: z.literal("peers"), peers: z.array(peerSchema) }),
   z.object({ type: z.literal("pointer"), peerId: z.string(), pointer: pointerSchema, button: z.enum(["up", "down"]) }),
+  z.object({ type: z.literal("presence"), peerId: z.string(), ...presenceSchema.shape }),
+  /** Cuántos siguen a quien recibe el mensaje: solo entonces manda su vista. */
+  z.object({ type: z.literal("followers"), count: z.number().int().nonnegative() }),
+  z.object({ type: z.literal("viewport"), peerId: z.string(), bounds: boundsSchema }),
   z.object({ type: z.literal("closed"), reason: z.enum(ROOM_END_REASONS) }),
   /** Hay cambios nuevos para esta cuenta: el líder del sync hace pull. */
   z.object({ type: z.literal("poke"), rev: z.number() }),
@@ -92,6 +122,11 @@ export const roomLinkSchema = z.object({ id: z.string(), token: z.string(), crea
 export const boardRoomResponseSchema = z.object({ room: roomLinkSchema.nullable() });
 
 export type Peer = z.infer<typeof peerSchema>;
+/** Quién es alguien en la sala, sin su presencia (que cambia mientras está dentro). */
+export type PeerIdentity = Omit<Peer, keyof Presence>;
+export type Presence = z.infer<typeof presenceSchema>;
+export type PeerState = (typeof PEER_STATES)[number];
+export type ViewportBounds = z.infer<typeof boundsSchema>;
 export type RoomAuth = z.infer<typeof roomAuthSchema>;
 export type RoomPointerMessage = z.infer<typeof roomClientEvents.pointer>;
 export type RoomEndReason = (typeof ROOM_END_REASONS)[number];

@@ -296,7 +296,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const handleChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       controllerRef.current?.handleChange(elements, appState, files);
-      sendToRoom(elements, files);
+      sendToRoom(elements, appState, files);
 
       // Tema cambiado dentro de Excalidraw (Alt+Shift+D): pasa a ser el tema de la app.
       const themeState = useTheme.getState();

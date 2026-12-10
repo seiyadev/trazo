@@ -1,6 +1,6 @@
 import { roomTokenFromFragment } from "@trazo/shared";
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { errorMessage, EXCALIDRAW_LANG, restoreDocumentLanguage, useLocale, useT
 import { APP_NAME } from "@/lib/constants";
 import { AppError } from "@/lib/errors";
 import { buildRemoteInitialData, Excalidraw, MainMenu, nonDeletedElements } from "@/lib/excalidraw/adapter";
-import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from "@/lib/excalidraw/types";
+import type { AppState, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from "@/lib/excalidraw/types";
 import { guestIdentity } from "@/lib/room/identity";
 import type { RoomEnd, Snapshot } from "@/lib/room/room-session";
 import { useTheme } from "@/lib/theme";
@@ -54,6 +54,16 @@ export function RoomPage() {
       onPointerUpdate={room.onPointerUpdate}
     />
   );
+}
+
+/**
+ * A quién se sigue y dónde está la vista, como atributos del contenedor (para las pruebas). Se
+ * escriben directo en el DOM: un estado de React volvería a pintar Excalidraw en cada paneo.
+ */
+function exposeView(target: HTMLElement | null, appState: AppState): void {
+  if (!target) return;
+  target.dataset.following = appState.userToFollow?.socketId ?? "";
+  target.dataset.scroll = `${Math.round(appState.scrollX)},${Math.round(appState.scrollY)}`;
 }
 
 function endMessage(end: RoomEnd | null, t: ReturnType<typeof useT>): string {
@@ -109,6 +119,7 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
   const theme = useTheme((current) => current.resolved);
   const setThemeMode = useTheme((current) => current.setMode);
   const [elementCount, setElementCount] = useState(() => initialData.elements?.length ?? 0);
+  const mainRef = useRef<HTMLElement>(null);
   const ended = state.phase === "ended";
 
   useEffect(() => restoreDocumentLanguage, []);
@@ -141,6 +152,7 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
 
   return (
     <main
+      ref={mainRef}
       className="relative h-full w-full"
       data-testid="room-page"
       data-phase={state.phase}
@@ -161,8 +173,9 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
         aiEnabled={false}
         onPointerUpdate={ended ? undefined : onPointerUpdate}
         onChange={(elements, appState, files) => {
-          if (!ended) onSceneChange(elements, files);
+          if (!ended) onSceneChange(elements, appState, files);
           setElementCount(nonDeletedElements(elements).length);
+          exposeView(mainRef.current, appState);
           // Tema cambiado dentro de Excalidraw: pasa a ser el tema de la app.
           if (appState.theme !== useTheme.getState().resolved) setThemeMode(appState.theme);
         }}

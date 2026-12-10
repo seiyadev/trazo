@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Locator, test, type Page } from "@playwright/test";
 
 import { expectNoA11yViolations } from "./a11y.ts";
 import { signInForTest } from "./auth.ts";
@@ -93,6 +93,59 @@ test.describe("live rooms", () => {
     await drawRectangle(guest);
     await expect.poll(async () => (await readScene(page, boardIdFromUrl(page)))?.elements, { timeout: SYNC_TIMEOUT }).toBe(1);
   });
+});
+
+const PAN_PX = 1500;
+
+/** La vista del invitado (`scrollX,scrollY`), que la página expone para las pruebas. */
+async function guestScroll(room: Locator): Promise<[number, number]> {
+  const [x, y] = (await room.getAttribute("data-scroll"))!.split(",").map(Number);
+  return [x!, y!];
+}
+
+test("a guest sees who is in the room and follows the owner's view until they pan on their own", async ({ page, browser, isMobile }) => {
+  test.skip(isMobile, "WebKit móvil no admite la rueda del ratón en Playwright");
+  test.slow();
+  await page.goto("/");
+  await signInForTest(page, "Ana Guía");
+  await page.reload();
+  const boardId = await createBoardFromDashboard(page);
+  await drawRectangle(page);
+  await waitForSaved(page, boardId, 1);
+  const dialog = await openRoomDialog(page);
+  await dialog.getByRole("button", { name: "Abrir sala" }).click();
+  await expect(dialog.getByTestId("room-url")).toHaveText(/#k=/, { timeout: SYNC_TIMEOUT });
+  const url = (await dialog.getByTestId("room-url").textContent())!;
+  await page.keyboard.press("Escape");
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(url);
+  const room = guest.getByTestId("room-page");
+  await expect(guest.getByTestId("live-room-badge")).toHaveText("En vivo · 2");
+
+  await expect(room).toHaveAttribute("data-scroll", /,/);
+  const [, joinedY] = await guestScroll(room);
+  const ownerCanvas = page.locator(".excalidraw canvas").last();
+
+  // El dueño baja lejos; al seguirlo, la vista del invitado salta hasta allá.
+  await ownerCanvas.hover({ position: { x: 640, y: 400 } });
+  await page.mouse.wheel(0, PAN_PX);
+  // El dueño ya estaba: su avatar (de Excalidraw) aparece sin que se mueva, y activa el seguimiento.
+  await guest.locator(".UserList__collaborator .Avatar").first().click();
+  await expect(room).toHaveAttribute("data-following", /.+/);
+  await expect(guest.locator(".follow-mode")).toContainText("Ana Guía");
+  await expect.poll(async () => (await guestScroll(room))[1], { timeout: SYNC_TIMEOUT }).toBeLessThan(joinedY - PAN_PX / 2);
+
+  // Y lo acompaña cuando el dueño vuelve a subir.
+  const [, followedY] = await guestScroll(room);
+  await ownerCanvas.hover({ position: { x: 640, y: 400 } });
+  await page.mouse.wheel(0, -PAN_PX);
+  await expect.poll(async () => (await guestScroll(room))[1], { timeout: SYNC_TIMEOUT }).toBeGreaterThan(followedY + PAN_PX / 2);
+
+  // Un paneo propio deja de seguir.
+  await guest.locator(".excalidraw canvas").last().hover({ position: { x: 400, y: 400 } });
+  await guest.mouse.wheel(0, -300);
+  await expect(room).toHaveAttribute("data-following", "");
 });
 
 test("a room link without its token explains what is missing", async ({ page }) => {

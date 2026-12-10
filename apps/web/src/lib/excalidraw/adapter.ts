@@ -15,6 +15,7 @@ import {
   exportToBlob,
   exportToSvg,
   getNonDeletedElements,
+  getVisibleSceneBounds,
   hashElementsVersion,
   loadSceneOrLibraryFromBlob,
   MainMenu,
@@ -23,7 +24,9 @@ import {
   restoreLibraryItems,
   useHandleLibrary,
   WelcomeScreen,
+  zoomToFitBounds,
 } from "@excalidraw/excalidraw";
+import type { ViewportBounds } from "@trazo/shared";
 
 import { THUMBNAIL_MAX_SIZE } from "@/lib/constants";
 import type { DeviceSettings, PersistedAppState, SceneRecord } from "@/lib/db/types";
@@ -46,6 +49,18 @@ export function sceneHash(elements: readonly ExcalidrawElement[]): number {
 }
 
 type RemoteElements = Parameters<typeof reconcileElements>[1];
+
+/** Lo que se ve del lienzo, en coordenadas de la escena (lo que reciben quienes siguen esta vista). */
+export function visibleBounds(appState: AppState): ViewportBounds {
+  const [x1, y1, x2, y2] = getVisibleSceneBounds(appState);
+  return [x1, y1, x2, y2];
+}
+
+/** Scroll y zoom con los que `bounds` cabe completo en este lienzo (seguir la vista de otro). */
+export function viewportForBounds(bounds: ViewportBounds, appState: AppState): Pick<AppState, "scrollX" | "scrollY" | "zoom"> {
+  const { scrollX, scrollY, zoom } = zoomToFitBounds({ bounds, appState, fitToViewport: true, viewportZoomFactor: 1 }).appState;
+  return { scrollX, scrollY, zoom };
+}
 
 /**
  * Combina la escena del editor con lo que llegó por sync usando la regla de Excalidraw

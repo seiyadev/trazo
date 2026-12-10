@@ -10,7 +10,7 @@ import {
   WebSocketServer,
 } from "@nestjs/websockets";
 import { SkipThrottle } from "@nestjs/throttler";
-import { type Peer, ROOM_NAMESPACE, roomAuthSchema, roomClientEvents, WS_PATH, WS_REJECT } from "@trazo/shared";
+import { type PeerIdentity, ROOM_NAMESPACE, roomAuthSchema, roomClientEvents, type ServerMessage, WS_PATH, WS_REJECT } from "@trazo/shared";
 import type { Namespace, Socket } from "socket.io";
 import type { Auth } from "../auth/auth.js";
 import { AUTH } from "../config/tokens.js";
@@ -23,8 +23,11 @@ import { emitMessage, sessionUserId } from "./socket-io.js";
 /** Lo que el handshake deja en `socket.data` para la conexión. */
 interface Handshake {
   room: RoomRef;
-  peer: Peer;
+  peer: PeerIdentity;
 }
+
+/** Mensajes que solo valen al momento: se descartan si la red va atrasada. */
+const VOLATILE_MESSAGES: ReadonlySet<ServerMessage["type"]> = new Set(["pointer", "viewport"]);
 
 const REJECTIONS: ReadonlySet<string> = new Set(Object.values(WS_REJECT));
 
@@ -78,8 +81,8 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     socket.use((_packet, next) => (limiter.take() ? next() : socket.conn.close()));
     const member: RoomMember = {
       peer,
-      // Un puntero viejo no sirve: si la red va atrasada se descarta en vez de encolarse.
-      send: (message) => emitMessage(message.type === "pointer" ? socket.volatile : socket, message),
+      // Un puntero o una vista viejos no sirven: si la red va atrasada se descartan.
+      send: (message) => emitMessage(VOLATILE_MESSAGES.has(message.type) ? socket.volatile : socket, message),
       close: () => socket.disconnect(true),
     };
     // Nest no espera esta promesa: un fallo al cargar la sala (la base) no debe quedar sin atender.
@@ -125,6 +128,30 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     const joined = this.joined.get(socket);
     if (!joined) return;
     this.hub.relay(joined.roomId, joined.member, { type: "pointer", peerId: joined.member.peer.id, ...parsed.data });
+  }
+
+  @SubscribeMessage("presence")
+  onPresence(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): void {
+    const parsed = roomClientEvents.presence.safeParse(body);
+    if (!parsed.success) return this.reject(socket);
+    const joined = this.joined.get(socket);
+    if (joined) this.hub.updatePresence(joined.roomId, joined.member, parsed.data);
+  }
+
+  @SubscribeMessage("follow")
+  onFollow(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): void {
+    const parsed = roomClientEvents.follow.safeParse(body);
+    if (!parsed.success) return this.reject(socket);
+    const joined = this.joined.get(socket);
+    if (joined) this.hub.follow(joined.roomId, joined.member, parsed.data.peerId);
+  }
+
+  @SubscribeMessage("viewport")
+  onViewport(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): void {
+    const parsed = roomClientEvents.viewport.safeParse(body);
+    if (!parsed.success) return this.reject(socket);
+    const joined = this.joined.get(socket);
+    if (joined) this.hub.relayViewport(joined.roomId, joined.member, parsed.data.bounds);
   }
 
   /**

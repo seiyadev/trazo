@@ -147,6 +147,31 @@ describe("live rooms", () => {
       ]);
   });
 
+  it("shares presence and sends a viewport only to the followers", async () => {
+    const room = await createRoom();
+    const owner = await join(room, "Ana", { Cookie: cookie });
+    const guest = await join(room, "Nutria");
+    const other = await join(room, "Zorro");
+    const ownerId = owner.snapshot.you.id;
+
+    owner.socket.emit("presence", { state: "away", selectedElementIds: ["1"] });
+    expect(await guest.socket.next("presence")).toEqual({ type: "presence", peerId: ownerId, state: "away", selectedElementIds: ["1"] });
+    const late = await join(room, "Tardío");
+    expect(late.snapshot.peers.find((peer) => peer.id === ownerId)).toMatchObject({ state: "away", selectedElementIds: ["1"] });
+
+    guest.socket.emit("follow", { peerId: ownerId });
+    expect(await owner.socket.next("followers")).toEqual({ type: "followers", count: 1 });
+    owner.socket.emit("viewport", { bounds: [0, 0, 1200, 800] });
+    expect(await guest.socket.next("viewport")).toEqual({ type: "viewport", peerId: ownerId, bounds: [0, 0, 1200, 800] });
+
+    guest.socket.emit("follow", { peerId: null });
+    expect(await owner.socket.next("followers")).toEqual({ type: "followers", count: 0 });
+    expect(other.socket.messages.some((message) => message.type === "viewport")).toBe(false);
+
+    other.socket.emit("viewport", { bounds: [0, 0, "wide", 1] });
+    await other.socket.disconnected;
+  });
+
   it("brings pushes from the owner's other devices into the room", async () => {
     const room = await createRoom();
     const guest = await join(room, "Nutria");

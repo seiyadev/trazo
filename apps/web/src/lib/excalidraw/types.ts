@@ -26,3 +26,5 @@ export type {
   ToolType,
   UIAppState,
 } from "@excalidraw/excalidraw/types";
+
+export type { UserIdleState } from "@excalidraw/excalidraw/constants";
