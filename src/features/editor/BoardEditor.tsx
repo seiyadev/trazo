@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { RenameBoardDialog } from "@/features/boards/RenameBoardDialog";
 import { EditorTopBar } from "@/features/editor/EditorTopBar";
 import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
+import { usePenInput } from "@/features/editor/use-pen-input";
 import type { EditorData } from "@/features/editor/load-editor-data";
+import { useDeviceSettings } from "@/features/settings/use-device-settings";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
 import { loadLibraryItems, saveLibraryItems, updateDeviceSettings } from "@/lib/db/meta";
 import type { Board } from "@/lib/db/types";
@@ -80,7 +82,15 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const controllerRef = useRef<SaveController | null>(null);
   const penFlagsRef = useRef<PenFlags>(data.device);
 
+  // Ajustes en vivo: cambiarlos desde el menú del editor aplica sin recargar.
+  const deviceSettings = useDeviceSettings() ?? data.device;
+  const penInputOptions = useMemo(
+    () => ({ oneFingerPan: deviceSettings.oneFingerPan }),
+    [deviceSettings.oneFingerPan],
+  );
+
   useCanvasViewport();
+  usePenInput(api, penInputOptions);
   useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY_ADAPTER });
   const commands = useMemo(() => (api ? createEditorCommands(api) : null), [api]);
 

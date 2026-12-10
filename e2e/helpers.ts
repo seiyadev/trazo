@@ -123,11 +123,30 @@ interface RawScene {
   elements: { type: string; points?: unknown[]; pressures?: unknown[]; simulatePressure?: boolean }[];
 }
 
-/** Guarda ya (Cmd/Ctrl+S) y lee el viewport persistido. */
-export async function saveAndReadViewport(page: Page, boardId: string): Promise<StoredViewport | null> {
+/** Cmd/Ctrl+S: guarda ya, incluido el viewport (que normalmente espera al flush). */
+export async function saveNow(page: Page) {
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+}
+
+export async function readViewport(page: Page, boardId: string): Promise<StoredViewport | null> {
   return (await readRecord<RawScene>(page, "scenes", boardId))?.viewport ?? null;
+}
+
+/** Guarda y espera hasta que el viewport persistido sea distinto de `previous`. */
+export async function savedViewportAfter(
+  page: Page,
+  boardId: string,
+  previous: StoredViewport | null,
+): Promise<StoredViewport> {
+  await saveNow(page);
+  let current: StoredViewport | null = null;
+  await expect
+    .poll(async () => {
+      current = await readViewport(page, boardId);
+      return JSON.stringify(current) !== JSON.stringify(previous);
+    })
+    .toBe(true);
+  return current!;
 }
 
 export async function readElements(page: Page, boardId: string): Promise<StoredElement[]> {
