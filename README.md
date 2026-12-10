@@ -118,3 +118,7 @@ Contributing rules (tests, comments, design tokens, migrations) are in [AGENTS.m
 ## Credits
 
 Built on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT). Typefaces: [Chillax](https://www.fontshare.com/fonts/chillax) and [General Sans](https://www.fontshare.com/fonts/general-sans) from the Indian Type Foundry, via Fontshare.
+
+## License
+
+[MIT](LICENSE) © seiyadev. The license covers the code. The trazo name and logo (the brand files in `apps/web/public`) are not licensed for other products: a fork needs its own name and logo.

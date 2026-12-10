@@ -2,6 +2,7 @@
   "name": "@trazo/web",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "fonts": "node scripts/copy-excalidraw-fonts.mjs && node scripts/fetch-brand-fonts.mjs",
