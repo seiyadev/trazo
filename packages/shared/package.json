@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Contratos compartidos entre la app y la API: esquemas zod, tipos y l\u00f3gica pura.",
+  "description": "Contracts shared by the app and the API: zod schemas, types and pure logic.",
   "exports": {
     ".": {
       "source": "./src/index.ts",

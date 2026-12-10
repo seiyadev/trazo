@@ -44,7 +44,7 @@ export function createDb(name = DB_NAME): TrazoDB {
     meta: "key",
   });
 
-  // v2: sincronización entre dispositivos (docs/backend.md). Relojes por campo, lápidas de
+  // v2: sincronización entre dispositivos. Relojes por campo, lápidas de
   // elementos, outbox y shadow. Las escenas siguen guardando solo elementos visibles.
   db.version(2)
     .stores({

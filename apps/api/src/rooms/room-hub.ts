@@ -28,7 +28,7 @@ interface PersistTimer {
 }
 
 /**
- * Salas activas en memoria (una sola instancia de la API: docs/backend.md). Carga el tablero al
+ * Salas activas en memoria (una sola instancia de la API: regla 12 de AGENTS.md). Carga el tablero al
  * entrar el primero, guarda con el mismo merge y `rev` que el sync, y descarga al salir el último.
  */
 @Injectable()

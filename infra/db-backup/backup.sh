@@ -33,7 +33,7 @@ backup_once() {
 }
 
 # Simulacro de restauración: baja el volcado más reciente, lo carga en una base temporal y
-# cuenta las tablas. Es el mismo procedimiento que restaurar de verdad (docs/backend.md).
+# cuenta las tablas. Es el mismo procedimiento que restaurar de verdad.
 restore_check() {
   latest=$(s3 s3 ls "s3://$S3_BUCKET/$PREFIX" | awk '{print $4}' | grep '^trazo-' | sort -r | head -n 1)
   [ -n "$latest" ] || { echo "db-backup: no hay volcados" >&2; return 1; }

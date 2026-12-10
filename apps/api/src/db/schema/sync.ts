@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
-// Convenciones (docs/backend.md): las fechas que vienen del cliente son bigint en ms (las
+// Convenciones: las fechas que vienen del cliente son bigint en ms (las
 // mismas que guarda IndexedDB); las del servidor, timestamptz. `rev` es el contador por
 // usuario que usa el pull. Todo se llave por owner_id: los ids vienen de los clientes.
 

@@ -2,7 +2,7 @@
 
 Personal multi-board manager on top of upstream Excalidraw. The name is always lowercase: **trazo**. Vite + React SPA, local-first: **data lives in the browser** (IndexedDB via Dexie) and works without an account. Installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
 
-An optional account adds the server (NestJS API, Postgres, S3/R2): sign-in with GitHub or passkeys (allowlist only), device sync, weekly server backups, read-only links and live rooms with guests. Decisions, tables, protocols and the defaults chosen while building are in `docs/backend.md`. Production will be a VPS running `compose.yml` at `https://trazo.seiyadev.com` (the deploy is the next plan); until that cutover, Vercel keeps serving the last build with automatic deploys off.
+An optional account adds the server (NestJS API, Postgres, S3/R2): sign-in with GitHub or passkeys (allowlist only), device sync, weekly server backups, read-only links and live rooms with guests. Production will be a VPS running `compose.yml` at `https://trazo.seiyadev.com` (the deploy is the next plan); until that cutover, Vercel keeps serving the last build with automatic deploys off.
 
 ## Layout
 
@@ -15,7 +15,6 @@ pnpm workspace. Paths in **Map**, **Hard rules** and `DESIGN.md` are relative to
 | `packages/shared` | `@trazo/shared`: zod schemas and pure logic shared by web and API (sync merge and DTOs, backup zip format). The `source` export condition points at `src/` (Vite, Vitest, typecheck); Node runs `dist/` (`pnpm --filter @trazo/shared build`) |
 | `compose.yml` / `compose.local.yml` | Production stack (`web`, `api`, `postgres`) / local override (ports on `127.0.0.1`, RustFS as S3 in place of R2, `s3-init` buckets + CORS) |
 | `infra/` | `s3-init.sh` (local buckets + CORS) and `db-backup/` (daily `pg_dump` to S3, keep 14; `db-backup once` / `restore-check`) |
-| `docs/backend.md` | Backend decisions, flows, database tables, sync protocol, phase checklists |
 
 ## Commands
 
@@ -24,13 +23,13 @@ Run from the repo root.
 | Command | What |
 |---|---|
 | `pnpm dev` | Starts Postgres + S3 in Docker (`stack:deps`), builds `@trazo/shared`, then runs shared (watch), API (`nest start --watch`, `:3000`, reads the root `.env`) and web (`pnpm fonts` + Vite on `http://localhost:8080`, proxying `/api` and `/ws`) |
-| `pnpm stack:up` / `stack:down` / `stack:logs` | Builds and runs the production images with the local override: app on `http://localhost:8080`, Postgres on `127.0.0.1:5433`, S3 on `127.0.0.1:9000`. Needs `.env` (copy `.env.example`; the only env file, shared with `pnpm dev`). Stop it before `pnpm dev`: both use `:8080` |
+| `pnpm stack:up` / `stack:down` / `stack:logs` | Builds and runs the production images with the local override: app on `http://localhost:8080`, Postgres on `127.0.0.1:5433`, S3 on `127.0.0.1:9000`. Needs `.env` (copy `.env.example`; the only env file, shared with `pnpm dev`). Stop `pnpm dev` before `stack:up` and the other way round: both use `:8080` and the same Postgres, and only one API may run against it (hard rule 12) |
 | `pnpm fonts` | Copies Excalidraw fonts to `apps/web/public/fonts` and downloads Chillax / General Sans from Fontshare to `apps/web/public/brand-fonts` (gitignored: the licence forbids redistributing them) |
 | `pnpm build` | All packages. Web: fonts (fails without the brand fonts) + `tsc -b` + `vite build` |
 | `pnpm brand` | Copies the brand kit from `trazo-logo` next to the repo (or `BRAND_DIR`, relative to the repo root): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | Every package: `tsc`, ESLint, Vitest (web with `fake-indexeddb`, API with SWC for decorators) |
 | `pnpm e2e` | Playwright on the web production build (`vite preview`): Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm --filter @trazo/web exec playwright install chromium webkit` |
-| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API and `/ws` through the proxy, service worker denylist, database dump and restore drill |
+| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API and `/ws` through the proxy, service worker denylist, database dump and restore drill, a second API refused. Signed-in flows (sync with images through S3, rooms, shares, server backups) write a session row into the stack's Postgres and set the signed cookie (`e2e-stack/stack-auth.ts`): the production image has no test sign-in |
 
 ## Working rules
 
@@ -53,7 +52,7 @@ Run from the repo root.
 9. **Synced writes go through the repositories.** Each one stamps HLC clocks and writes the `outbox` in the same Dexie transaction (`syncTables()`); scene writes merge (`mergeElementsIntoScene`), never `put`. Writing `db.boards`/`db.scenes`/`db.folders`/`db.tags`/library directly skips sync.
 10. **Postgres migrations are append-only**, like Dexie versions: change `apps/api/src/db/schema/*`, generate, commit the new `drizzle/` file; never edit a shipped one.
 11. **The server only answers for the session user.** Protected endpoints use `SessionGuard` and scope every query by the user's id; public endpoints (shares, rooms) resolve the owner from an HMAC-derived link token first and only reach that board's data.
-12. **One API instance.** Live rooms are held in memory: running two API containers would split rooms. Scaling out needs a shared room store first.
+12. **One API instance.** Live rooms are held in memory: two API processes would split rooms. The API enforces it at boot with a Postgres advisory lock (`apps/api/src/db/instance-lock.ts`; it waits `INSTANCE_LOCK_WAIT_SECONDS`, default 30, then exits). Scaling out needs a shared room store first.
 
 ## Map
 
@@ -72,8 +71,8 @@ Run from the repo root.
 - `src/lib/backup/*` — zip backup / restore from Dexie; the zip format, `.excalidraw` serialization and file names live in `@trazo/shared` (the server writes the same zip).
 - `src/lib/api/backups.ts` — server copies (list, make one now, download URL). `src/lib/api/shares.ts` — read-only links (owner calls; public read with `X-Share-Token` and ETag; image URLs).
 - `src/features/share/*` — `/s/:shareId` viewer (lazy, view mode, polling, "Guardar copia") and `ShareBoardDialog` (editor menu "Compartir solo lectura…"); `once-synced` (create a link once the board reached the server) and `save-copy` (scene → new local board), also used by rooms.
-- `src/lib/room/*` — live room client without React: `socket` (socket.io client on `/ws`, own connection per socket, validated server messages), `room-session` (handshake `auth`, send only changed versions, scene and pointer throttle, how the room ended), `scene-tracker` (versions known to the room, chunking), `collaborators` (peers → Excalidraw collaborators), `room-files` (fetch/upload images with the room token), `identity` (guest name and color). `src/lib/api/rooms.ts` — owner calls and room image endpoints.
-- `src/features/room/*` — `/r/:roomId` guest page (lazy), `useLiveRoom` (room ↔ Excalidraw: reconcile, collaborators, images), `useOwnerRoom` (the editor joins its board's active room), `LiveRoomDialog` (editor menu "Sala en vivo…"), `LiveRoomBadge`.
+- `src/lib/room/*` — live room client without React: `socket` (socket.io client on `/ws`, own connection per socket, validated server messages), `room-session` (handshake `auth`, send only changed versions, scene, pointer, presence and viewport throttles, follow, room settings, how the room ended), `scene-tracker` (versions known to the room, chunking), `collaborators` (peers and their presence → Excalidraw collaborators), `room-files` (fetch/upload images; final rejections are not retried), `guest-images` (which images a guest may share), `idle` (active / idle / away), `throttle`, `identity` (guest name and color). `src/lib/api/rooms.ts` — owner calls and room image endpoints.
+- `src/features/room/*` — `/r/:roomId` guest page (lazy), `useLiveRoom` (room ↔ Excalidraw: reconcile, collaborators, presence, follow mode, images; the owner uploads with its own files API, a guest with the room token and only when allowed), `useOwnerRoom` (the editor joins its board's active room), `LiveRoomDialog` (editor menu "Sala en vivo…": link, guest images switch, close), `LiveRoomBadge`.
 - `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails, grid focus management.
 - `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
 - `src/features/settings/*` — theme, language, pen settings, storage persistence, backup (+ server copies when signed in), about (+ pending update).
@@ -109,14 +108,14 @@ There is no stylus plugin for the web: the Pointer Events API is the interface, 
 Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Express 5.
 
 - `src/config/env.ts` — the only reader of `process.env` (zod). Production refuses to boot without GitHub credentials, the allowlist, a 32+ char `BETTER_AUTH_SECRET`, or with `E2E_TEST_AUTH` / PGlite.
-- `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock.
+- `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock, `instance-lock` (one API per database, held for the process lifetime).
 - `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
 - `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
 - `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, `SyncEvents` (in-process "this user's data changed"), hourly maintenance (trash expiry, file GC, due backups).
-- `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
+- `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302; guest uploads through a room (quota per room, owner takeover of guest bytes, 24 h GC for unused guest files). `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
 - `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302.
 - `src/links/*` — link ids and HMAC-derived tokens (shares and rooms). `src/share/*` — read-only links: owner `GET/POST /api/shares`, `DELETE /api/shares/:id`; public `GET /api/public/shares/:id` (+ `/files/:fileId` → `{ url }`).
-- `src/rooms/*` — live rooms over socket.io (`@nestjs/platform-socket.io`, path `/ws`): `socket-io.adapter` (websocket only, Origin check, 1 MB messages), `rooms.gateway` (namespace `/rooms`: token in the handshake `auth`, owner by cookie, event validation, rate limit, flush on shutdown), `sync.gateway` (namespace `/sync`: session only, one socket.io room per account, `poke`), `room-hub` (rooms in memory, debounced persistence under the owner's rev, pushes merged in, close on revoke/purge), `live-room` (pure state), `rooms.controller` (owner `GET/POST /api/rooms`, `DELETE /api/rooms/:id`; public room images with `X-Room-Token`).
+- `src/rooms/*` — live rooms over socket.io (`@nestjs/platform-socket.io`, path `/ws`): `socket-io.adapter` (websocket only, Origin check, 1 MB messages), `rooms.gateway` (namespace `/rooms`: token in the handshake `auth`, owner by cookie, event validation, rate limit, flush on shutdown), `sync.gateway` (namespace `/sync`: session only, one socket.io room per account, `poke`), `room-hub` (rooms in memory, debounced persistence under the owner's rev, pushes merged in, settings pushed live, close on revoke/purge), `live-room` (pure state: members, presence, follow links, viewport relay to followers), `rooms.controller` (owner `GET/POST /api/rooms`, `PATCH`/`DELETE /api/rooms/:id`; public room images with `X-Room-Token`, uploads only when the owner allows them).
 - **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/` (hard rule 10).
 
 ## Gotchas
@@ -135,3 +134,7 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - Sync e2e (`e2e/sync.spec.ts`) uses two browser contexts with the same test account (`signInForTest(page, name, key)`); `window.dispatchEvent(new Event("online"))` asks the leader for a pass instead of waiting 30 s.
 - An editor subscription must not depend on props that a pull changes (the board row): it would cancel the reconcile that the same pull triggered. Use a ref for handlers.
 - `SaveController.flush()` retries a save that failed; the editor shows a persistent error toast with "Reintentar" and blocks navigation (`useBlocker`) while changes are unsaved.
+- Excalidraw 0.18.1 never calls the `onUserFollow` prop: subscribe with `api.onUserFollow`. It ignores `Collaborator.color` (colors come from the id), and its first render replaces collaborators set right after mount (`useLiveRoom` sets them again when the count differs). Its user list shows only "+N" when its wrapper is narrow: `globals.css` keeps room for one avatar.
+- Excalidraw compares `UIOptions.tools` by reference: keep one constant object per variant (the guest page switches between two).
+- An image's `fileId` is a hash of its bytes: the same picture added twice is one file. Image e2e use different pictures when they need two.
+- The API restarts and migrates on boot under `pnpm dev`'s watch mode, so a new Drizzle migration reaches the local Postgres as soon as it is generated.
