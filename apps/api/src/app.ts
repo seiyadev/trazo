@@ -2,19 +2,15 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { API_PREFIX, AUTH_BASE_PATH } from "@trazo/shared";
 import { toNodeHandler } from "better-auth/node";
+import type { Express } from "express";
 import { Logger } from "nestjs-pino";
 import { AppModule, type AppDependencies } from "./app.module.js";
 import { jsonBody, requireAppOrigin } from "./http/middleware.js";
+import { TRUSTED_PROXY_RANGES } from "./http/trusted-proxies.js";
 import { SocketIoAdapter } from "./rooms/socket-io.adapter.js";
 
 /** Holgado para un push de sincronización (la web parte los suyos en lotes de ≤ 5 MB). */
 export const JSON_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
-
-/**
- * Caddy (y Traefik en el VPS) viven en redes privadas de Docker: confiar solo en esos saltos
- * hace que `req.ip` sea la IP real del cliente para el rate limit.
- */
-const TRUSTED_PROXIES = "loopback, linklocal, uniquelocal";
 
 /** Arma la app sin escuchar: main.ts la levanta y las pruebas la usan con supertest. */
 export async function createApp(deps: AppDependencies): Promise<NestExpressApplication> {
@@ -24,8 +20,12 @@ export async function createApp(deps: AppDependencies): Promise<NestExpressAppli
     bodyParser: false,
   });
   app.useLogger(app.get(Logger));
-  app.set("trust proxy", TRUSTED_PROXIES);
-  app.use(`${AUTH_BASE_PATH}/{*path}`, toNodeHandler(deps.auth));
+  // Confiar solo en los saltos de Docker hace que `req.ip` sea el cliente real para el rate limit.
+  app.set("trust proxy", TRUSTED_PROXY_RANGES);
+  // Ruta y no `app.use`: montado, Express mueve la ruta a `req.baseUrl` y better-call rearma la
+  // URL sin el query, así el callback de OAuth perdería `state`.
+  const express: Express = app.getHttpAdapter().getInstance();
+  express.all(`${AUTH_BASE_PATH}/*splat`, toNodeHandler(deps.auth));
   app.use(`/${API_PREFIX}`, requireAppOrigin(deps.env.APP_ORIGIN));
   app.use(jsonBody(JSON_BODY_LIMIT_BYTES));
   app.setGlobalPrefix(API_PREFIX);

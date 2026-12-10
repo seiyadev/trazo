@@ -4,6 +4,7 @@ import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Env } from "../config/env.js";
 import type { Database } from "../db/database.js";
+import { TRUSTED_PROXY_RANGES } from "../http/trusted-proxies.js";
 import * as authSchema from "../db/schema/auth.js";
 import { checkProvisioning } from "./provisioning.js";
 import { testAuthPlugin } from "./test-auth-plugin.js";
@@ -42,8 +43,9 @@ export function createAuth(env: Env, db: Database) {
     // Sin correo y contraseña: solo GitHub (allowlist) y passkeys registradas por ese usuario.
     emailAndPassword: { enabled: false },
     advanced: {
-      // Detrás de Caddy (y Traefik en el VPS): la IP real llega en X-Forwarded-For.
-      ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
+      // Detrás de Traefik y Caddy, X-Forwarded-For trae «cliente, traefik»: sin los saltos de
+      // confianza better-auth descarta las cabeceras con más de una IP y no encuentra al cliente.
+      ipAddress: { ipAddressHeaders: ["x-forwarded-for"], trustedProxies: [...TRUSTED_PROXY_RANGES] },
       // `Secure` y prefijo `__Secure-` solo sobre https; en http://localhost el navegador las rechazaría.
       useSecureCookies: origin.protocol === "https:",
     },

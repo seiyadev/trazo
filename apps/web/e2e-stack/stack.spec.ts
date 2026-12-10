@@ -78,6 +78,27 @@ test("better-auth is mounted behind Caddy", async ({ request }) => {
   expect(response.headers()["content-type"]).toMatch(/application\/json/);
 });
 
+test("a cancelled GitHub sign-in comes back to the app's error URL through Caddy", async ({ request, baseURL }) => {
+  const start = await request.post("/api/auth/sign-in/social", {
+    headers: { Origin: new URL(baseURL!).origin },
+    data: { provider: "github", callbackURL: "/", errorCallbackURL: "/?auth=failed" },
+  });
+  expect(start.ok()).toBe(true);
+  const state = new URL((await start.json()).url as string).searchParams.get("state")!;
+
+  // GitHub vuelve con `error` si el usuario cancela. Si el query se perdiera en el camino,
+  // better-auth no hallaría `state` y mandaría a su página de error genérica.
+  const back = await request.get("/api/auth/callback/github", {
+    params: { error: "access_denied", state },
+    maxRedirects: 0,
+  });
+  expect(back.status()).toBe(302);
+  const location = new URL(back.headers().location!, baseURL);
+  expect(location.pathname).toBe("/");
+  expect(location.searchParams.get("auth")).toBe("failed");
+  expect(location.searchParams.get("error")).toBe("access_denied");
+});
+
 test("state-changing API requests from another origin are refused", async ({ request }) => {
   const response = await request.post("/api/me", { headers: { Origin: "https://evil.example" }, data: {} });
   expect(response.status()).toBe(403);

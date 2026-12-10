@@ -110,7 +110,7 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - `src/config/env.ts` — the only reader of `process.env` (zod). Production refuses to boot without GitHub credentials, the allowlist, a 32+ char `BETTER_AUTH_SECRET`, or with `E2E_TEST_AUTH` / PGlite.
 - `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock, `instance-lock` (one API per database, held for the process lifetime).
 - `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
-- `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
+- `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`), `trusted-proxies` (the private ranges Express and better-auth trust in `X-Forwarded-For`: behind Traefik and Caddy it reads "client, traefik").
 - `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, `SyncEvents` (in-process "this user's data changed"), hourly maintenance (trash expiry, file GC, due backups).
 - `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302; guest uploads through a room (quota per room, owner takeover of guest bytes, 24 h GC for unused guest files). `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
 - `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302.
@@ -139,3 +139,4 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - An image's `fileId` is a hash of its bytes: the same picture added twice is one file. Image e2e use different pictures when they need two.
 - The AWS SDK signs a CRC32 of an empty body into presigned upload URLs by default; R2 then rejects the browser's bytes (RustFS doesn't check). `S3Storage` and the db-backup `aws-config` compute checksums only when an operation requires them.
 - The API restarts and migrates on boot under `pnpm dev`'s watch mode, so a new Drizzle migration reaches the local Postgres as soon as it is generated.
+- better-auth is mounted with `app.all`, never `app.use`: under a mount, Express moves the path into `req.baseUrl` and better-call rebuilds the URL without the query, so the OAuth callback loses `state` ("State not found", `/?error=UNKNOWN`).

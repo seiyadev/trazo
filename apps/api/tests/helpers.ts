@@ -37,12 +37,22 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 }
 
 /** Inicia sesión con el plugin del e2e y devuelve la cookie lista para mandarla. */
-export async function signInAsTestUser(app: NestExpressApplication, key: string): Promise<string> {
+export async function signInAsTestUser(
+  app: NestExpressApplication,
+  key: string,
+  headers: Record<string, string> = {},
+): Promise<string> {
   const response = await request(app.getHttpServer())
     .post("/api/auth/test/sign-in")
     .set("Origin", TEST_ORIGIN)
+    .set(headers)
     .send({ key })
     .expect(200);
+  return cookieHeader(response);
+}
+
+/** Las cookies que puso una respuesta, como las mandaría el navegador en la siguiente petición. */
+export function cookieHeader(response: request.Response): string {
   const setCookie = response.headers["set-cookie"] as unknown as string[];
   return setCookie.map((cookie) => cookie.split(";")[0]).join("; ");
 }

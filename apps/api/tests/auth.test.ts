@@ -1,7 +1,7 @@
 import { accountSchema } from "@trazo/shared";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, signInAsTestUser, TEST_ORIGIN, type TestApp } from "./helpers.js";
+import { cookieHeader, createTestApp, signInAsTestUser, TEST_ORIGIN, type TestApp } from "./helpers.js";
 
 describe("auth", () => {
   let testApp: TestApp;
@@ -65,6 +65,33 @@ describe("auth", () => {
     const url = new URL(response.body.url as string);
     expect(url.origin).toBe("https://github.com");
     expect(url.searchParams.get("redirect_uri")).toBe(`${TEST_ORIGIN}/api/auth/callback/github`);
+  });
+
+  it("brings a cancelled GitHub sign-in back to the error URL: the callback keeps its query", async () => {
+    const start = await request(server())
+      .post("/api/auth/sign-in/social")
+      .set("Origin", TEST_ORIGIN)
+      .send({ provider: "github", callbackURL: "/", errorCallbackURL: "/?auth=failed" })
+      .expect(200);
+    const state = new URL(start.body.url as string).searchParams.get("state");
+
+    // GitHub vuelve con `error` cuando el usuario cancela: better-auth redirige sin canjear código.
+    const back = await request(server())
+      .get("/api/auth/callback/github")
+      .query({ error: "access_denied", state })
+      .set("Cookie", cookieHeader(start))
+      .expect(302);
+    const location = new URL(back.headers.location as string, TEST_ORIGIN);
+    expect(location.pathname).toBe("/");
+    expect(location.searchParams.get("auth")).toBe("failed");
+    expect(location.searchParams.get("error")).toBe("access_denied");
+  });
+
+  it("records the client IP the proxies forwarded, not a proxy's", async () => {
+    // Como en el VPS: Traefik pone la IP del cliente y Caddy agrega la de Traefik.
+    const cookie = await signInAsTestUser(testApp.app, "behind-proxies", { "X-Forwarded-For": "203.0.113.7, 172.18.0.5" });
+    const response = await request(server()).get("/api/auth/list-sessions").set("Cookie", cookie).expect(200);
+    expect(response.body).toEqual([expect.objectContaining({ ipAddress: "203.0.113.7" })]);
   });
 
   it("offers passkey registration bound to the app host", async () => {
