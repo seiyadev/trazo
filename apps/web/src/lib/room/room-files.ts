@@ -1,4 +1,5 @@
 import { dataURLToBlob } from "@/lib/blob";
+import { type AppErrorCode, isAppError } from "@/lib/errors";
 import { missingImageIds, toBinaryFile } from "@/lib/excalidraw/remote-files";
 import type { BinaryFileData, BinaryFiles } from "@/lib/excalidraw/types";
 
@@ -13,6 +14,9 @@ export const FILE_RETRY_MS = 2000;
 /** Tras estos intentos se deja de esperar; el siguiente cambio que la use la vuelve a pedir. */
 export const FILE_MAX_ATTEMPTS = 15;
 
+/** Rechazos que no cambian al reintentar: la imagen no se comparte. */
+const FINAL_UPLOAD_ERRORS: ReadonlySet<AppErrorCode> = new Set(["room/images-off", "room/images-quota", "room/image-unsupported"]);
+
 /**
  * Imágenes de una sala: baja las que usan los elementos recibidos y sube las que se agregaron
  * aquí, para que el resto las vea. Cada id se pide o sube una sola vez.
@@ -24,10 +28,16 @@ export class RoomFiles {
   private stopped = false;
   private readonly transport: RoomFileTransport;
   private readonly onFile: (file: BinaryFileData) => void;
+  private readonly onRejected: (fileId: string, code: AppErrorCode) => void;
 
-  constructor(transport: RoomFileTransport, onFile: (file: BinaryFileData) => void) {
+  constructor(
+    transport: RoomFileTransport,
+    onFile: (file: BinaryFileData) => void,
+    onRejected: (fileId: string, code: AppErrorCode) => void = () => {},
+  ) {
     this.transport = transport;
     this.onFile = onFile;
+    this.onRejected = onRejected;
   }
 
   load(elements: readonly unknown[], has: (fileId: string) => boolean): void {
@@ -45,7 +55,14 @@ export class RoomFiles {
       this.known.add(id);
       void dataURLToBlob(file.dataURL)
         .then((blob) => this.transport.upload(id, blob))
-        .catch(() => this.known.delete(id));
+        .catch((error: unknown) => {
+          // Un rechazo definitivo no se reintenta en cada cambio: se avisa una vez.
+          if (isAppError(error) && FINAL_UPLOAD_ERRORS.has(error.code)) {
+            if (!this.stopped) this.onRejected(id, error.code);
+            return;
+          }
+          this.known.delete(id);
+        });
     }
   }
 

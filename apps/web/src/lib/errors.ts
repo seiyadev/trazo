@@ -23,6 +23,9 @@ export const APP_ERROR_CODES = [
   "share/board-not-synced",
   "room/not-found",
   "room/full",
+  "room/images-off",
+  "room/images-quota",
+  "room/image-unsupported",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

@@ -36,6 +36,13 @@
       "when": 1796889063123,
       "tag": "0004_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796910859119,
+      "tag": "0005_guest_images",
+      "breakpoints": true
     }
   ]
 }

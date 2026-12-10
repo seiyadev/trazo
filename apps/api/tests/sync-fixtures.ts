@@ -47,6 +47,8 @@ export function client(app: NestExpressApplication, cookie: string) {
     post: (path: string, body?: unknown) =>
       request(server).post(path).set("Origin", TEST_ORIGIN).set("Cookie", cookie).send(body ?? {}),
     get: (path: string) => request(server).get(path).set("Cookie", cookie),
+    patch: (path: string, body: unknown) =>
+      request(server).patch(path).set("Origin", TEST_ORIGIN).set("Cookie", cookie).send(body as object),
     delete: (path: string) => request(server).delete(path).set("Origin", TEST_ORIGIN).set("Cookie", cookie),
   };
 }

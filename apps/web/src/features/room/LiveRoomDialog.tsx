@@ -1,17 +1,19 @@
-import { type RoomLink, roomUrl } from "@trazo/shared";
+import { ROOM_GUEST_MAX_BYTES, ROOM_GUEST_MAX_FILES, type RoomLink, roomUrl } from "@trazo/shared";
 import { Copy, Radio, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { useAccount } from "@/features/account/account-store";
 import type { LiveRoomState } from "@/features/room/use-live-room";
 import { onceSynced } from "@/features/share/once-synced";
 import { errorMessage, useT } from "@/i18n";
-import { closeRoom, createBoardRoom } from "@/lib/api/rooms";
+import { closeRoom, createBoardRoom, updateRoom } from "@/lib/api/rooms";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
+const BYTES_PER_MB = 1024 * 1024;
 
 interface LiveRoomDialogProps {
   boardId: string;
@@ -43,6 +45,8 @@ export function LiveRoomDialog({ boardId, open, onOpenChange, room, loading, sta
   };
 
   const create = () => run(async () => onRoomChange(await onceSynced(() => createBoardRoom(boardId))));
+  const setGuestImages = (current: RoomLink, guestImages: boolean) =>
+    run(async () => onRoomChange(await updateRoom(current.id, { guestImages })));
   const close = (current: RoomLink) =>
     run(async () => {
       await closeRoom(current.id);
@@ -72,7 +76,13 @@ export function LiveRoomDialog({ boardId, open, onOpenChange, room, loading, sta
             </div>
           ) : null}
           {signedIn && !loading && room ? (
-            <RoomLinkPanel room={room} people={state.peers + 1} busy={busy} onClose={() => void close(room)} />
+            <RoomLinkPanel
+              room={room}
+              people={state.peers + 1}
+              busy={busy}
+              onGuestImagesChange={(guestImages) => void setGuestImages(room, guestImages)}
+              onClose={() => void close(room)}
+            />
           ) : null}
         </div>
       </DialogContent>
@@ -80,7 +90,15 @@ export function LiveRoomDialog({ boardId, open, onOpenChange, room, loading, sta
   );
 }
 
-function RoomLinkPanel({ room, people, busy, onClose }: { room: RoomLink; people: number; busy: boolean; onClose: () => void }) {
+interface RoomLinkPanelProps {
+  room: RoomLink;
+  people: number;
+  busy: boolean;
+  onGuestImagesChange: (guestImages: boolean) => void;
+  onClose: () => void;
+}
+
+function RoomLinkPanel({ room, people, busy, onGuestImagesChange, onClose }: RoomLinkPanelProps) {
   const t = useT();
   // El origen donde corre la app (en producción coincide con APP_ORIGIN; en local, localhost).
   const url = roomUrl(window.location.origin, room.id, room.token);
@@ -95,6 +113,7 @@ function RoomLinkPanel({ room, people, busy, onClose }: { room: RoomLink; people
         </p>
         <p className="text-body-sm text-fg-muted">{t.room.people(people)}</p>
       </div>
+      <GuestImagesSwitch checked={room.guestImages} busy={busy} onChange={onGuestImagesChange} />
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => void copyLink(url, t)}>
           <Copy {...ICON} />
@@ -106,6 +125,34 @@ function RoomLinkPanel({ room, people, busy, onClose }: { room: RoomLink; people
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Las imágenes de invitados van al almacenamiento del dueño: apagadas hasta que lo decida. */
+function GuestImagesSwitch({ checked, busy, onChange }: { checked: boolean; busy: boolean; onChange: (checked: boolean) => void }) {
+  const t = useT();
+  const id = useId();
+  return (
+    // Toda la fila es el área táctil (≥ 44 px) y alterna el switch.
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
+      <span className="grid gap-0.5">
+        <span id={`${id}-title`} className="text-body-sm text-fg-default">
+          {t.room.guestImages}
+        </span>
+        <span id={`${id}-hint`} className="text-body-sm text-fg-muted">
+          {t.room.guestImagesHint(ROOM_GUEST_MAX_FILES, ROOM_GUEST_MAX_BYTES / BYTES_PER_MB)}
+        </span>
+      </span>
+      <Switch
+        id={id}
+        data-testid="room-guest-images"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-hint`}
+        checked={checked}
+        disabled={busy}
+        onCheckedChange={onChange}
+      />
+    </label>
   );
 }
 

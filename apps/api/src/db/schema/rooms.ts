@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { foreignKey, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, foreignKey, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { boards } from "./sync.js";
 
@@ -16,6 +16,8 @@ export const rooms = pgTable(
     boardId: text("board_id").notNull(),
     createdAt: serverTime("created_at").notNull().defaultNow(),
     revokedAt: serverTime("revoked_at"),
+    /** Los invitados pueden agregar imágenes (con cuota); apagado al crear la sala. */
+    guestImages: boolean("guest_images").notNull().default(false),
   },
   (table) => [
     foreignKey({ columns: [table.ownerId, table.boardId], foreignColumns: [boards.ownerId, boards.id] }).onDelete("cascade"),

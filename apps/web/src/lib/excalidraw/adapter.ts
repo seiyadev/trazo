@@ -19,6 +19,7 @@ import {
   hashElementsVersion,
   loadSceneOrLibraryFromBlob,
   MainMenu,
+  newElementWith,
   reconcileElements,
   restore,
   restoreLibraryItems,
@@ -76,6 +77,11 @@ export function reconcileWithRemote(
 
 export function nonDeletedElements(elements: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
   return getNonDeletedElements(elements);
+}
+
+/** Copia de la escena con esos elementos borrados (versión nueva, como un borrado del usuario). */
+export function markDeleted(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>): ExcalidrawElement[] {
+  return elements.map((element) => (ids.has(element.id) ? newElementWith(element, { isDeleted: true }) : element));
 }
 
 interface InitialDataInput {

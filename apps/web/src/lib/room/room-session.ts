@@ -9,6 +9,7 @@ import {
   type RoomAuth,
   type RoomEndReason,
   type RoomPointerMessage,
+  type RoomSettings,
   type ServerMessage,
   type SyncElement,
   type ViewportBounds,
@@ -41,6 +42,8 @@ export interface RoomHandlers {
   onPresence: (peerId: string, presence: Presence) => void;
   /** Lo que ve la persona a la que se sigue (solo llega mientras se la sigue). */
   onViewport: (bounds: ViewportBounds) => void;
+  /** El dueño cambió los ajustes de la sala (también llegan en el snapshot). */
+  onSettings: (settings: RoomSettings) => void;
   onConnection: (connected: boolean) => void;
   /** Elementos que salieron hacia la sala (sus imágenes se suben aparte). */
   onSent: (elements: SyncElement[]) => void;
@@ -224,6 +227,9 @@ export class RoomSession {
         return;
       case "viewport":
         if (message.peerId === this.following) handlers.onViewport(message.bounds);
+        return;
+      case "settings":
+        handlers.onSettings(message.settings);
         return;
       case "closed":
         this.end(message.reason);

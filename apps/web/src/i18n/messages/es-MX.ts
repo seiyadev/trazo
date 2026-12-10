@@ -348,6 +348,9 @@ export const esMX = {
     people: (count: number) => plural(count, { one: "# persona en la sala", other: "# personas en la sala" }),
     live: (count: number) => `En vivo · ${count}`,
     reconnecting: "Reconectando…",
+    guestImages: "Los invitados pueden agregar imágenes",
+    guestImagesHint: (files: number, megabytes: number) =>
+      `Hasta ${files} imágenes y ${megabytes} MB por sala. Tus imágenes siempre se comparten.`,
     guest: {
       loading: "Entrando a la sala…",
       unavailable: "No se puede entrar a esta sala",
@@ -357,6 +360,7 @@ export const esMX = {
       saveCopy: "Guardar copia",
       copySaved: "Copia guardada en tus tableros",
       copyFailed: "No se pudo guardar la copia",
+      imageNotShared: "La imagen no se compartió",
     },
     names: {
       colors: ["azul", "verde", "naranja", "violeta", "turquesa", "rosa", "ámbar", "índigo", "coral", "menta"],
@@ -489,6 +493,9 @@ export const esMX = {
     "share/board-not-synced": "Este tablero aún no llega al servidor. Espera a que se sincronice y vuelve a intentarlo.",
     "room/not-found": "Esta sala no existe o ya se cerró.",
     "room/full": "La sala está llena. Inténtalo más tarde.",
+    "room/images-off": "Quien abrió la sala no permite agregar imágenes.",
+    "room/images-quota": "La sala llegó al límite de imágenes de invitados.",
+    "room/image-unsupported": "Solo se comparten imágenes PNG, JPEG, GIF o WebP de hasta 10 MB.",
   },
 
   toast: {

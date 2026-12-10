@@ -4,6 +4,7 @@ import {
   type Peer,
   type PeerIdentity,
   type Presence,
+  type RoomSettings,
   type ServerMessage,
   type SyncElement,
   type ViewportBounds,
@@ -23,6 +24,7 @@ export interface RoomInfo {
   boardId: string;
   title: string;
   appState: Record<string, unknown>;
+  settings: RoomSettings;
 }
 
 const INITIAL_PRESENCE: Presence = { state: "active", selectedElementIds: [] };
@@ -82,7 +84,14 @@ export class LiveRoom {
       elements: visible,
       you: this.peerOf(member),
       peers: this.peers().filter((peer) => peer.id !== member.peer.id),
+      settings: this.info.settings,
     };
+  }
+
+  /** El dueño cambió los ajustes (p. ej. imágenes de invitados): todos lo ven al momento. */
+  updateSettings(settings: RoomSettings): void {
+    this.info.settings = settings;
+    this.broadcast({ type: "settings", settings });
   }
 
   setPresence(member: RoomMember, presence: Presence): void {

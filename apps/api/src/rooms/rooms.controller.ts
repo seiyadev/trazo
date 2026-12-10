@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   boardRoomQuerySchema,
@@ -9,9 +9,10 @@ import {
   type FileUploadResponse,
   ROOM_TOKEN_HEADER,
   type RoomLink,
+  type RoomSettings,
+  updateRoomRequestSchema,
 } from "@trazo/shared";
 import { CurrentUser, SessionGuard, type SessionUser } from "../auth/session.guard.js";
-import { FilesService } from "../files/files.service.js";
 import { ZodValidationPipe } from "../http/zod-validation.pipe.js";
 import { RoomsService } from "./rooms.service.js";
 
@@ -41,6 +42,15 @@ export class RoomsController {
     return this.roomsService.create(user.id, body.boardId);
   }
 
+  @Patch(":id")
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(updateRoomRequestSchema)) body: RoomSettings,
+  ): Promise<RoomLink> {
+    return this.roomsService.setGuestImages(user.id, id, body.guestImages);
+  }
+
   @Delete(":id")
   @HttpCode(204)
   revoke(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<void> {
@@ -48,14 +58,14 @@ export class RoomsController {
   }
 }
 
-/** Imágenes dentro de una sala: se guardan como del dueño (los invitados no tienen cuenta). */
+/**
+ * Imágenes dentro de una sala: se guardan como del dueño (los invitados no tienen cuenta). Ver
+ * siempre se puede; subir, solo si el dueño lo permitió y dentro de la cuota.
+ */
 @Controller("public/rooms")
 @Throttle({ default: { limit: PUBLIC_PER_MINUTE, ttl: MINUTE_MS } })
 export class PublicRoomsController {
-  constructor(
-    private readonly roomsService: RoomsService,
-    private readonly files: FilesService,
-  ) {}
+  constructor(private readonly roomsService: RoomsService) {}
 
   @Get(":id/files/:fileId")
   async file(
@@ -75,7 +85,7 @@ export class PublicRoomsController {
     @Body(new ZodValidationPipe(fileUploadRequestSchema)) body: FileUploadRequest,
   ): Promise<FileUploadResponse> {
     const room = await this.roomsService.resolveOrThrow(id, token);
-    return this.files.uploadUrl(room.ownerId, body);
+    return this.roomsService.guestUploadUrl(room, body);
   }
 
   @Post(":id/files/:fileId/commit")
@@ -86,7 +96,7 @@ export class PublicRoomsController {
     @Headers(ROOM_TOKEN_HEADER) token: string | undefined,
   ): Promise<{ ok: true }> {
     const room = await this.roomsService.resolveOrThrow(id, token);
-    await this.files.commit(room.ownerId, fileId);
+    await this.roomsService.guestCommit(room, fileId);
     return { ok: true };
   }
 }

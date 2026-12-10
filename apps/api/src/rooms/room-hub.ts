@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@ne
 import {
   type Presence,
   ROOM_MAX_PEERS,
+  type RoomSettings,
   ROOM_PERSIST_DELAY_MS,
   ROOM_PERSIST_MAX_WAIT_MS,
   type ServerMessage,
@@ -16,6 +17,7 @@ export interface RoomRef {
   id: string;
   ownerId: string;
   boardId: string;
+  guestImages: boolean;
 }
 
 export type JoinResult = { joined: true } | { joined: false; reason: "not-found" | "full" };
@@ -89,6 +91,10 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy {
     this.roomOf(roomId, from)?.broadcast(message, from);
   }
 
+  updateSettings(roomId: string, settings: RoomSettings): void {
+    this.rooms.get(roomId)?.updateSettings(settings);
+  }
+
   updatePresence(roomId: string, member: RoomMember, presence: Presence): void {
     this.roomOf(roomId, member)?.setPresence(member, presence);
   }
@@ -133,7 +139,14 @@ export class RoomHub implements OnModuleInit, OnModuleDestroy {
     const stored = await this.sync.loadBoard(ref.ownerId, ref.boardId);
     if (!stored) return null;
     const room = new LiveRoom(
-      { id: ref.id, ownerId: ref.ownerId, boardId: ref.boardId, title: stored.board.title, appState: stored.board.appState },
+      {
+        id: ref.id,
+        ownerId: ref.ownerId,
+        boardId: ref.boardId,
+        title: stored.board.title,
+        appState: stored.board.appState,
+        settings: { guestImages: ref.guestImages },
+      },
       stored.elements,
     );
     this.rooms.set(ref.id, room);

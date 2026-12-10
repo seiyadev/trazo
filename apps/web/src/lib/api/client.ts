@@ -23,6 +23,8 @@ export interface ApiRequest<S extends z.ZodType> {
   signal?: AbortSignal;
   /** Qué significa un 404 en esta llamada (por defecto, una petición rechazada). */
   notFound?: AppErrorCode;
+  /** Qué significan otros estados en esta llamada (p. ej. un 403 de una sala sin imágenes). */
+  statusErrors?: Partial<Record<number, AppErrorCode>>;
   /** Cabeceras propias (p. ej. el token de una sala). */
   headers?: Record<string, string>;
   /** La petición sigue aunque la página se cierre (cuerpo de 64 KiB como mucho). */
@@ -36,7 +38,8 @@ export interface ApiRequest<S extends z.ZodType> {
 export async function apiFetch<S extends z.ZodType>(path: string, request: ApiRequest<S>): Promise<z.output<S>> {
   const response = await send(path, request);
   if (response.status === HTTP_NOT_FOUND && request.notFound) throw new AppError(request.notFound);
-  if (!response.ok) throw new AppError(await errorCodeFor(response));
+  const known = request.statusErrors?.[response.status];
+  if (!response.ok) throw new AppError(known ?? (await errorCodeFor(response)));
   const payload: unknown = await response.json().catch(() => undefined);
   const parsed = request.schema.safeParse(payload);
   if (!parsed.success) throw new AppError("server/rejected");

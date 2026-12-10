@@ -13,11 +13,11 @@ function member(id: string) {
   return { member: value, inbox };
 }
 
-const info = { id: "r1", ownerId: "u1", boardId: "b1", title: "Plan", appState: {} };
+const info = () => ({ id: "r1", ownerId: "u1", boardId: "b1", title: "Plan", appState: {}, settings: { guestImages: false } });
 
 describe("LiveRoom", () => {
   it("sends a snapshot of the visible elements in canvas order, with the others as peers", () => {
-    const room = new LiveRoom(info, [element("2", 1), element("1", 1), element("gone", 2, { isDeleted: true })]);
+    const room = new LiveRoom(info(), [element("2", 1), element("1", 1), element("gone", 2, { isDeleted: true })]);
     const a = member("a");
     const b = member("b");
     room.add(a.member);
@@ -28,7 +28,7 @@ describe("LiveRoom", () => {
   });
 
   it("keeps winning edits, relays them to the others and queues them to be saved", () => {
-    const room = new LiveRoom(info, [element("1", 3)]);
+    const room = new LiveRoom(info(), [element("1", 3)]);
     const a = member("a");
     const b = member("b");
     room.add(a.member);
@@ -45,7 +45,7 @@ describe("LiveRoom", () => {
   });
 
   it("relays changes that are already saved to everyone without queueing them", () => {
-    const room = new LiveRoom(info, []);
+    const room = new LiveRoom(info(), []);
     const a = member("a");
     room.add(a.member);
     room.applyFromServer([element("1", 1)]);
@@ -56,7 +56,7 @@ describe("LiveRoom", () => {
   });
 
   it("puts a failed save back unless something newer is queued", () => {
-    const room = new LiveRoom(info, []);
+    const room = new LiveRoom(info(), []);
     const a = member("a");
     room.applyFromMember(a.member, [element("1", 1), element("2", 1)]);
     const batch = room.takePending();
@@ -74,7 +74,7 @@ describe("LiveRoom", () => {
   });
 
   it("knows which images it uses", () => {
-    const room = new LiveRoom(info, [
+    const room = new LiveRoom(info(), [
       element("img", 1, { type: "image", fileId: "f1" }),
       element("old", 2, { type: "image", fileId: "f2", isDeleted: true }),
     ]);
@@ -83,7 +83,7 @@ describe("LiveRoom", () => {
   });
 
   it("shares presence: the snapshot carries it and changes reach the others", () => {
-    const room = new LiveRoom(info, []);
+    const room = new LiveRoom(info(), []);
     const a = member("a");
     const b = member("b");
     room.add(a.member);
@@ -97,7 +97,7 @@ describe("LiveRoom", () => {
   });
 
   it("tells members how many follow them and sends a viewport only to its followers", () => {
-    const room = new LiveRoom(info, []);
+    const room = new LiveRoom(info(), []);
     const [a, b, c] = [member("a"), member("b"), member("c")];
     for (const m of [a, b, c]) room.add(m.member);
 
@@ -124,7 +124,7 @@ describe("LiveRoom", () => {
   });
 
   it("drops a leaving member's follow links", () => {
-    const room = new LiveRoom(info, []);
+    const room = new LiveRoom(info(), []);
     const [a, b, c] = [member("a"), member("b"), member("c")];
     for (const m of [a, b, c]) room.add(m.member);
     room.follow(b.member, "a");
@@ -137,5 +137,15 @@ describe("LiveRoom", () => {
     expect(a.inbox.some((m) => m.type === "viewport")).toBe(false);
     expect(room.remove(c.member)).toBe(false);
     expect(room.peers().map((peer) => peer.id)).toEqual(["a"]);
+  });
+
+  it("sends the settings in the snapshot and tells everyone when they change", () => {
+    const room = new LiveRoom(info(), []);
+    const a = member("a");
+    room.add(a.member);
+    expect(room.snapshotFor(a.member)).toMatchObject({ settings: { guestImages: false } });
+    room.updateSettings({ guestImages: true });
+    expect(a.inbox).toEqual([{ type: "settings", settings: { guestImages: true } }]);
+    expect(room.snapshotFor(a.member)).toMatchObject({ settings: { guestImages: true } });
   });
 });

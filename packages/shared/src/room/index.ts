@@ -27,6 +27,11 @@ export const ROOM_PRESENCE_INTERVAL_MS = 100;
 export const ROOM_VIEWPORT_INTERVAL_MS = 100;
 /** Elementos seleccionados que se comparten como mucho (seleccionar todo en un tablero enorme). */
 export const ROOM_MAX_SELECTION = 1000;
+/** Imágenes que los invitados pueden agregar a una sala (cuando el dueño lo permite). */
+export const ROOM_GUEST_MAX_FILES = 20;
+export const ROOM_GUEST_MAX_BYTES = 50 * 1024 * 1024;
+/** Formatos de imagen de invitados: sin SVG (puede llevar scripts). */
+export const ROOM_GUEST_IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 /** El servidor guarda los cambios de la sala con este retraso (y como mucho cada 5 s). */
 export const ROOM_PERSIST_DELAY_MS = 1000;
 export const ROOM_PERSIST_MAX_WAIT_MS = 5000;
@@ -62,6 +67,9 @@ export const peerSchema = z.object({
   isOwner: z.boolean(),
   ...presenceSchema.shape,
 });
+
+/** Lo que el dueño decide de su sala; viaja en el snapshot y cambia en vivo. */
+export const roomSettingsSchema = z.object({ guestImages: z.boolean() });
 
 /** Lo que ve alguien, en coordenadas de la escena: `[x1, y1, x2, y2]`. */
 const boundsSchema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()]);
@@ -103,6 +111,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     elements: z.array(syncElementSchema),
     you: peerSchema,
     peers: z.array(peerSchema),
+    settings: roomSettingsSchema,
   }),
   z.object({ type: z.literal("elements"), elements: z.array(syncElementSchema) }),
   z.object({ type: z.literal("peers"), peers: z.array(peerSchema) }),
@@ -111,6 +120,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   /** Cuántos siguen a quien recibe el mensaje: solo entonces manda su vista. */
   z.object({ type: z.literal("followers"), count: z.number().int().nonnegative() }),
   z.object({ type: z.literal("viewport"), peerId: z.string(), bounds: boundsSchema }),
+  z.object({ type: z.literal("settings"), settings: roomSettingsSchema }),
   z.object({ type: z.literal("closed"), reason: z.enum(ROOM_END_REASONS) }),
   /** Hay cambios nuevos para esta cuenta: el líder del sync hace pull. */
   z.object({ type: z.literal("poke"), rev: z.number() }),
@@ -118,7 +128,8 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
 
 export const createRoomRequestSchema = z.object({ boardId: z.string().min(1).max(128) });
 export const boardRoomQuerySchema = createRoomRequestSchema;
-export const roomLinkSchema = z.object({ id: z.string(), token: z.string(), createdAt: z.number() });
+export const roomLinkSchema = z.object({ id: z.string(), token: z.string(), createdAt: z.number(), ...roomSettingsSchema.shape });
+export const updateRoomRequestSchema = roomSettingsSchema;
 export const boardRoomResponseSchema = z.object({ room: roomLinkSchema.nullable() });
 
 export type Peer = z.infer<typeof peerSchema>;
@@ -132,6 +143,7 @@ export type RoomPointerMessage = z.infer<typeof roomClientEvents.pointer>;
 export type RoomEndReason = (typeof ROOM_END_REASONS)[number];
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 export type RoomLink = z.infer<typeof roomLinkSchema>;
+export type RoomSettings = z.infer<typeof roomSettingsSchema>;
 export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
 
 /** URL de la sala. El token va en el fragmento: no llega al servidor al abrirla. */

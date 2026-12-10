@@ -8,6 +8,14 @@ import { outboxKey, parseOutboxKey } from "@/lib/sync/local-writes";
 import type { SyncTransport } from "@/lib/sync/transport";
 
 /** Sube las imágenes que el servidor pidió (`missingFileIds`) o que quedaron pendientes. */
+/** Sube una imagen con la API de archivos de la cuenta; si el servidor ya la tiene, no hace nada. */
+export async function uploadFile(transport: SyncTransport, id: string, mimeType: string, data: ArrayBuffer): Promise<void> {
+  const upload = await transport.requestUpload({ id, mimeType, size: data.byteLength });
+  if (upload.exists) return;
+  await transport.putObject(upload.url, upload.headers, data);
+  await transport.commitFile(id);
+}
+
 export async function uploadPendingFiles(transport: SyncTransport): Promise<number> {
   const entries = await db.outbox.where("key").startsWith(outboxKey("file", "")).toArray();
   let uploaded = 0;
@@ -16,11 +24,7 @@ export async function uploadPendingFiles(transport: SyncTransport): Promise<numb
     const file = await db.files.get(id);
     // Sin bytes locales o más grande que el tope: no hay nada que reintentar.
     if (file && file.data.byteLength <= FILE_MAX_BYTES) {
-      const upload = await transport.requestUpload({ id, mimeType: file.mimeType, size: file.data.byteLength });
-      if (!upload.exists) {
-        await transport.putObject(upload.url, upload.headers, file.data);
-        await transport.commitFile(id);
-      }
+      await uploadFile(transport, id, file.mimeType, file.data);
       uploaded += 1;
     }
     await db.transaction("rw", db.outbox, async () => {

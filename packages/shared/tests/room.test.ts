@@ -46,6 +46,8 @@ describe("room links and messages", () => {
       selectedElementIds: [],
     });
     expect(fromSocketEvent("followers", { count: 2 })).toEqual({ type: "followers", count: 2 });
+    expect(fromSocketEvent("settings", { settings: { guestImages: true } })).toEqual({ type: "settings", settings: { guestImages: true } });
+    expect(fromSocketEvent("settings", { settings: {} })).toBeNull();
     expect(fromSocketEvent("followers", { count: -1 })).toBeNull();
     expect(fromSocketEvent("viewport", { peerId: "p", bounds: [1, 2, 3, 4] })).toEqual({
       type: "viewport",

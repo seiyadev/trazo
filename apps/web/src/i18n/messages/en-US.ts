@@ -339,6 +339,8 @@ export const enUS: Messages = {
     people: (count) => plural(count, { one: "# person in the room", other: "# people in the room" }),
     live: (count) => `Live · ${count}`,
     reconnecting: "Reconnecting…",
+    guestImages: "Guests can add images",
+    guestImagesHint: (files, megabytes) => `Up to ${files} images and ${megabytes} MB per room. Your own images are always shared.`,
     guest: {
       loading: "Joining the room…",
       unavailable: "Can’t join this room",
@@ -348,6 +350,7 @@ export const enUS: Messages = {
       saveCopy: "Save a copy",
       copySaved: "Copy saved to your boards",
       copyFailed: "Couldn’t save the copy",
+      imageNotShared: "The image wasn’t shared",
     },
     names: {
       colors: ["Blue", "Green", "Orange", "Violet", "Teal", "Pink", "Amber", "Indigo", "Coral", "Mint"],
@@ -477,6 +480,9 @@ export const enUS: Messages = {
     "share/board-not-synced": "This board hasn’t reached the server yet. Wait for it to sync and try again.",
     "room/not-found": "This room doesn’t exist or has been closed.",
     "room/full": "The room is full. Try again later.",
+    "room/images-off": "Whoever opened the room doesn’t allow adding images.",
+    "room/images-quota": "The room reached its limit for guest images.",
+    "room/image-unsupported": "Only PNG, JPEG, GIF or WebP images up to 10 MB can be shared.",
   },
 
   toast: {

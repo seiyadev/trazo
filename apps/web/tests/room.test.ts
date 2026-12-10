@@ -14,7 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { enUS } from "@/i18n/messages/en-US";
 import { esMX } from "@/i18n/messages/es-MX";
+import { AppError } from "@/lib/errors";
 import { Collaborators } from "@/lib/room/collaborators";
+import { imageElementIds, imageFileIds } from "@/lib/room/guest-images";
 import { COLLABORATOR_COLORS, guestIdentity } from "@/lib/room/identity";
 import { IDLE_AFTER_MS, IdleTracker } from "@/lib/room/idle";
 import { FILE_MAX_ATTEMPTS, FILE_RETRY_MS, RoomFiles } from "@/lib/room/room-files";
@@ -162,6 +164,8 @@ describe("scene tracker", () => {
   });
 });
 
+const NO_GUEST_IMAGES = { guestImages: false };
+
 describe("room session", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -175,6 +179,7 @@ describe("room session", () => {
       onPointer: vi.fn(),
       onPresence: vi.fn(),
       onViewport: vi.fn(),
+      onSettings: vi.fn(),
       onConnection: vi.fn(),
       onSent: vi.fn(),
       onEnd: vi.fn(),
@@ -190,7 +195,7 @@ describe("room session", () => {
     });
     const socket = factory.last();
     socket.connect();
-    const snapshot: ServerMessage = { type: "snapshot", title: "T", appState: {}, elements: [el("1", 1)], you: peer("me"), peers: [] };
+    const snapshot: ServerMessage = { type: "snapshot", title: "T", appState: {}, elements: [el("1", 1)], you: peer("me"), peers: [], settings: NO_GUEST_IMAGES };
     return { socket, handlers, session, snapshot, advance: (ms: number) => (now += ms) };
   }
 
@@ -306,6 +311,7 @@ describe("room session presence and follow", () => {
       onPointer: vi.fn(),
       onPresence: vi.fn(),
       onViewport: vi.fn(),
+      onSettings: vi.fn(),
       onConnection: vi.fn(),
       onSent: vi.fn(),
       onEnd: vi.fn(),
@@ -319,7 +325,7 @@ describe("room session presence and follow", () => {
     });
     const socket = factory.last();
     socket.connect();
-    const snapshot: ServerMessage = { type: "snapshot", title: "T", appState: {}, elements: [], you: peer("me"), peers: [peer("a")] };
+    const snapshot: ServerMessage = { type: "snapshot", title: "T", appState: {}, elements: [], you: peer("me"), peers: [peer("a")], settings: NO_GUEST_IMAGES };
     socket.receive(snapshot);
     return { socket, handlers, session, snapshot };
   }
@@ -511,6 +517,33 @@ describe("room files", () => {
     files.stop();
   });
 
+  it("stops on a final rejection and says so once; retries other failures on the next change", async () => {
+    const upload = vi
+      .fn()
+      .mockRejectedValueOnce(new AppError("room/images-quota"))
+      .mockRejectedValueOnce(new AppError("server/unavailable"))
+      .mockResolvedValue(undefined);
+    const onRejected = vi.fn();
+    const files = new RoomFiles({ fetch: vi.fn(), upload }, vi.fn(), onRejected);
+    const dataURL = "data:image/png;base64,AQ==";
+    const binary = {
+      full: { id: "full", mimeType: "image/png", dataURL, created: 1 },
+      flaky: { id: "flaky", mimeType: "image/png", dataURL, created: 1 },
+    } as never;
+    files.upload([image("full")], binary);
+    await vi.advanceTimersByTimeAsync(0);
+    files.upload([image("full")], binary);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onRejected).toHaveBeenCalledExactlyOnceWith("full", "room/images-quota");
+
+    files.upload([image("flaky")], binary);
+    await vi.advanceTimersByTimeAsync(0);
+    files.upload([image("flaky")], binary);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(upload.mock.calls.map(([id]) => id)).toEqual(["full", "flaky", "flaky"]);
+    expect(onRejected).toHaveBeenCalledOnce();
+  });
+
   it("uploads images it sent, once", async () => {
     const upload = vi.fn().mockResolvedValue(undefined);
     const files = new RoomFiles({ fetch: vi.fn(), upload }, vi.fn());
@@ -544,5 +577,51 @@ describe("sync poke channel", () => {
     vi.advanceTimersByTime(300);
     expect(onPoke).toHaveBeenCalledOnce();
     expect(socket.active).toBe(false);
+  });
+});
+
+describe("guest images", () => {
+  const image = (id: string, fileId: string, isDeleted = false) => el(id, 1, { type: "image", fileId, isDeleted });
+
+  it("finds the visible images whose file matches", () => {
+    const scene = [image("a", "known"), image("b", "new"), image("c", "new", true), el("d", 1)];
+    expect(imageElementIds(scene, (fileId) => fileId !== "known")).toEqual(["b"]);
+  });
+
+  it("lists the files images use, deleted ones included", () => {
+    expect(imageFileIds([image("a", "f1"), image("b", "f2", true), el("c", 1)])).toEqual(["f1", "f2"]);
+  });
+});
+
+describe("room session settings", () => {
+  it("passes the owner's changes to the room's settings on", () => {
+    const factory = socketFactory();
+    const onSettings = vi.fn();
+    const handlers = {
+      onSnapshot: vi.fn(),
+      onElements: vi.fn(),
+      onPeers: vi.fn(),
+      onPointer: vi.fn(),
+      onPresence: vi.fn(),
+      onViewport: vi.fn(),
+      onSettings,
+      onConnection: vi.fn(),
+      onSent: vi.fn(),
+      onEnd: vi.fn(),
+    } satisfies RoomHandlers;
+    const session = new RoomSession({
+      roomId: "r1",
+      token: "t",
+      identity: { name: "Nutria", color: { background: "#a5d8ff", stroke: "#1971c2" } },
+      handlers,
+      createSocket: factory.create,
+    });
+    const socket = factory.last();
+    socket.connect();
+    socket.receive({ type: "snapshot", title: "T", appState: {}, elements: [], you: peer("me"), peers: [], settings: NO_GUEST_IMAGES });
+    expect(handlers.onSnapshot).toHaveBeenCalledWith(expect.objectContaining({ settings: NO_GUEST_IMAGES }));
+    socket.receive({ type: "settings", settings: { guestImages: true } });
+    expect(onSettings).toHaveBeenCalledExactlyOnceWith({ guestImages: true });
+    session.stop();
   });
 });

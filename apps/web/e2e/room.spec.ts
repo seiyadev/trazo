@@ -14,6 +14,26 @@ async function openRoomDialog(page: Page) {
   return dialog;
 }
 
+/**
+ * Suelta una imagen PNG de un color sobre el lienzo, como arrastrarla desde el escritorio. El id
+ * del archivo sale de su contenido: otro color, otra imagen.
+ */
+async function dropImage(page: Page, at: { x: number; y: number }, color: string) {
+  const dataTransfer = await page.evaluateHandle(async (fill) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = fill;
+    context.fillRect(0, 0, 64, 64);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((png) => resolve(png!), "image/png"));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "color.png", { type: "image/png" }));
+    return transfer;
+  }, color);
+  await page.locator(".excalidraw").first().dispatchEvent("drop", { dataTransfer, clientX: at.x, clientY: at.y });
+}
+
 test.describe("live rooms", () => {
   // Dueño e invitado en contextos distintos, con websocket y sync de por medio.
   test.slow();
@@ -71,6 +91,47 @@ test.describe("live rooms", () => {
     const late = await (await browser.newContext()).newPage();
     await late.goto(url);
     await expect(late.getByTestId("room-unavailable")).toContainText("Esta sala no existe o ya se cerró.");
+  });
+
+  test("guests add images only once the owner allows it; the owner's images always reach them", async ({ page, browser }) => {
+    await page.goto("/");
+    await signInForTest(page, "Ana Fotos");
+    await page.reload();
+    const boardId = await createBoardFromDashboard(page);
+    await drawRectangle(page);
+    await waitForSaved(page, boardId, 1);
+
+    const dialog = await openRoomDialog(page);
+    await dialog.getByRole("button", { name: "Abrir sala" }).click();
+    const urlText = dialog.getByTestId("room-url");
+    await expect(urlText).toHaveText(/\/r\/[\w-]+#k=[\w-]+$/, { timeout: SYNC_TIMEOUT });
+    const guestImages = dialog.getByTestId("room-guest-images");
+    await expect(guestImages).toHaveAttribute("aria-checked", "false");
+    const url = (await urlText.textContent())!;
+    await page.keyboard.press("Escape");
+
+    const guest = await (await browser.newContext()).newPage();
+    await guest.goto(url);
+    const room = guest.getByTestId("room-page");
+    await expect(room).toHaveAttribute("data-element-count", "1");
+    await expect(guest.getByTestId("toolbar-rectangle")).toBeVisible();
+    await expect(guest.getByTestId("toolbar-image")).toHaveCount(0);
+
+    // La imagen del dueño sube con su cuenta: el interruptor no la frena.
+    const ownerImage = guest.waitForResponse((response) => /\/api\/public\/rooms\/[^/]+\/files\//.test(response.url()) && response.ok());
+    await dropImage(page, { x: 500, y: 320 }, "orange");
+    await expect(room).toHaveAttribute("data-element-count", "2", { timeout: SYNC_TIMEOUT });
+    await ownerImage;
+
+    const again = await openRoomDialog(page);
+    await again.getByTestId("room-guest-images").click();
+    await expect(again.getByTestId("room-guest-images")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    await expect(guest.getByTestId("toolbar-image")).toBeVisible();
+
+    await dropImage(guest, { x: 300, y: 420 }, "teal");
+    await expect(room).toHaveAttribute("data-element-count", "3");
+    await expect.poll(async () => (await readScene(page, boardId))?.fileIds.length, { timeout: SYNC_TIMEOUT }).toBe(2);
   });
 
   test("the owner's editor joins its open room after a reload", async ({ page, browser }) => {

@@ -131,6 +131,10 @@ export const files = pgTable(
     uploadedAt: serverTime("uploaded_at"),
     /** Desde cuándo ningún elemento visible la usa; el GC la borra tras el periodo de gracia. */
     orphanedAt: serverTime("orphaned_at"),
+    /** Sala por la que entró (un invitado la agregó): cuenta para la cuota de esa sala. */
+    roomId: text("room_id"),
+    /** Los bytes los subió un invitado: el dueño los reemplaza al subir la misma imagen; sin uso, se borran en 24 h. */
+    guestUpload: boolean("guest_upload").notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.ownerId, table.id] })],
 );

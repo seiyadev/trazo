@@ -2,8 +2,10 @@ import { compareElementOrder, type Presence, ROOM_MAX_SELECTION, type SyncElemen
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchRoomFile, type RoomAccess, uploadRoomFile } from "@/lib/api/rooms";
+import type { AppErrorCode } from "@/lib/errors";
 import {
   CaptureUpdateAction,
+  markDeleted,
   reconcileWithRemote,
   restoreRemoteElements,
   viewportForBounds,
@@ -11,10 +13,13 @@ import {
 } from "@/lib/excalidraw/adapter";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawProps } from "@/lib/excalidraw/types";
 import { Collaborators } from "@/lib/room/collaborators";
+import { imageElementIds, imageFileIds } from "@/lib/room/guest-images";
 import type { Identity } from "@/lib/room/identity";
 import { IdleTracker } from "@/lib/room/idle";
 import { RoomFiles } from "@/lib/room/room-files";
 import { INITIAL_PRESENCE, type RoomEnd, RoomSession, type Snapshot } from "@/lib/room/room-session";
+import { uploadFile } from "@/lib/sync/files";
+import { apiTransport } from "@/lib/sync/transport";
 
 export type LiveRoomPhase = "connecting" | "live" | "reconnecting" | "ended";
 
@@ -23,6 +28,8 @@ export interface LiveRoomState {
   /** Los demás en la sala (sin contarse a sí mismo). */
   peers: number;
   end: RoomEnd | null;
+  /** Se pueden agregar imágenes: el dueño siempre; un invitado, si el dueño lo permite. */
+  imagesAllowed: boolean;
 }
 
 interface LiveRoomOptions {
@@ -31,12 +38,14 @@ interface LiveRoomOptions {
   identity: Identity;
   api: ExcalidrawImperativeAPI | null;
   onSnapshot?: (snapshot: Snapshot) => void;
+  /** Una imagen agregada aquí no se compartió (apagadas, cuota llena o formato). */
+  onImageRejected?: (code: AppErrorCode) => void;
   onEnd?: (reason: RoomEnd) => void;
 }
 
 type PointerPayload = Parameters<NonNullable<ExcalidrawProps["onPointerUpdate"]>>[0];
 
-const INITIAL: LiveRoomState = { phase: "connecting", peers: 0, end: null };
+const INITIAL: LiveRoomState = { phase: "connecting", peers: 0, end: null, imagesAllowed: false };
 
 /** Estado de una sala concreta: al cambiar de sala, lo de la anterior no cuenta. */
 type KeyedState = LiveRoomState & { roomId: string | null };
@@ -58,7 +67,7 @@ function toEditorElements(elements: readonly SyncElement[]) {
  * Conecta el editor a una sala: aplica lo que llega (con la reconciliación de Excalidraw), manda
  * lo que cambia, muestra a los demás como colaboradores y mueve las imágenes por la API de la sala.
  */
-export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRoomOptions) {
+export function useLiveRoom({ access, identity, api, onSnapshot, onEnd, onImageRejected }: LiveRoomOptions) {
   const [keyed, setKeyed] = useState<KeyedState>({ ...INITIAL, roomId: null });
   const apiRef = useRef(api);
   const sessionRef = useRef<RoomSession | null>(null);
@@ -70,12 +79,20 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
   /** Presencia propia (selección + actividad) y la última selección vista, para no recalcularla. */
   const presenceRef = useRef<Presence>(INITIAL_PRESENCE);
   const selectionRef = useRef<AppState["selectedElementIds"] | null>(null);
-  const handlersRef = useRef({ onSnapshot, onEnd });
+  /** Quién es aquí: el dueño sube con su cuenta; un invitado sin permiso no comparte imágenes nuevas. */
+  const ownerRef = useRef(false);
+  const blockImagesRef = useRef(false);
+  /** Archivos que la sala ya tiene (recibidos o enviados): usarlos de nuevo no sube nada. */
+  const roomFileIdsRef = useRef(new Set<string>());
+  /** Imágenes agregadas aquí sin permiso: se quitaron del lienzo y nunca salen hacia la sala. */
+  const blockedRef = useRef(new Set<string>());
+  const handlersRef = useRef({ onSnapshot, onEnd, onImageRejected });
   useEffect(() => {
-    handlersRef.current = { onSnapshot, onEnd };
+    handlersRef.current = { onSnapshot, onEnd, onImageRejected };
   });
 
   const applyRemote = useCallback((elements: SyncElement[]) => {
+    for (const fileId of imageFileIds(elements)) roomFileIdsRef.current.add(fileId);
     const editor = apiRef.current;
     if (!editor) {
       pendingRef.current.push(elements);
@@ -89,7 +106,18 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
 
   const sendScene = useCallback((elements: readonly SyncElement[], files: BinaryFiles) => {
     latestFilesRef.current = files;
-    sessionRef.current?.sendScene(elements);
+    const blocked = blockedRef.current;
+    sessionRef.current?.sendScene(blocked.size === 0 ? elements : elements.filter((element) => !blocked.has(element.id)));
+  }, []);
+
+  /** Quita del lienzo propio las imágenes cuyo archivo cumple `matches`; devuelve sus ids. */
+  const removeImages = useCallback((matches: (fileId: string) => boolean): string[] => {
+    const editor = apiRef.current;
+    if (!editor) return [];
+    const scene = editor.getSceneElementsIncludingDeleted();
+    const ids = imageElementIds(scene, matches);
+    if (ids.length > 0) editor.updateScene({ elements: markDeleted(scene, new Set(ids)), captureUpdate: CaptureUpdateAction.NEVER });
+    return ids;
   }, []);
 
   const updatePresence = useCallback((patch: Partial<Presence>) => {
@@ -125,12 +153,26 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
     let selfId: string | null = null;
     const showCollaborators = () => apiRef.current?.updateScene({ collaborators: collaborators.toMap() });
     const files = new RoomFiles(
-      { fetch: (id) => fetchRoomFile(room, id), upload: (id, blob) => uploadRoomFile(room, id, blob) },
+      {
+        fetch: (id) => fetchRoomFile(room, id),
+        // El dueño sube con su cuenta (sin cuota de invitados); un invitado, con el token de la sala.
+        upload: async (id, blob) =>
+          ownerRef.current ? uploadFile(apiTransport, id, blob.type, await blob.arrayBuffer()) : uploadRoomFile(room, id, blob),
+      },
       (file) => apiRef.current?.addFiles([file]),
+      (fileId, code) => {
+        removeImages((id) => id === fileId);
+        handlersRef.current.onImageRejected?.(code);
+      },
     );
     filesRef.current = files;
     const setState = (patch: Partial<LiveRoomState>) =>
       setKeyed((current) => ({ ...(current.roomId === room.id ? current : INITIAL), ...patch, roomId: room.id }));
+    /** Lo que la sala permite a quien está aquí; devuelve si puede agregar imágenes. */
+    const applyGuestImages = (guestImages: boolean) => {
+      blockImagesRef.current = !ownerRef.current && !guestImages;
+      return !blockImagesRef.current;
+    };
 
     const session = new RoomSession({
       roomId: room.id,
@@ -139,6 +181,8 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
       handlers: {
         onSnapshot: (snapshot) => {
           selfId = snapshot.you.id;
+          ownerRef.current = snapshot.you.isOwner;
+          const imagesAllowed = applyGuestImages(snapshot.settings.guestImages);
           collaborators.setPeers(snapshot.peers, selfId);
           handlersRef.current.onSnapshot?.(snapshot);
           applyRemote(snapshot.elements);
@@ -146,7 +190,7 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
           const editor = apiRef.current;
           if (editor) sendScene(editor.getSceneElementsIncludingDeleted(), editor.getFiles());
           showCollaborators();
-          setState({ phase: "live", peers: collaborators.count(), end: null });
+          setState({ phase: "live", peers: collaborators.count(), end: null, imagesAllowed });
         },
         onElements: applyRemote,
         onPeers: (peers) => {
@@ -169,10 +213,14 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
             captureUpdate: CaptureUpdateAction.NEVER,
           });
         },
+        onSettings: (settings) => setState({ imagesAllowed: applyGuestImages(settings.guestImages) }),
         onConnection: (connected) => {
           if (!connected) setState({ phase: "reconnecting" });
         },
-        onSent: (sent) => files.upload(sent, latestFilesRef.current),
+        onSent: (sent) => {
+          for (const fileId of imageFileIds(sent)) roomFileIdsRef.current.add(fileId);
+          files.upload(sent, latestFilesRef.current);
+        },
         onEnd: (reason) => {
           collaborators.setPeers([], selfId);
           showCollaborators();
@@ -184,6 +232,10 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
     sessionRef.current = session;
     presenceRef.current = INITIAL_PRESENCE;
     selectionRef.current = null;
+    ownerRef.current = false;
+    blockImagesRef.current = false;
+    roomFileIdsRef.current = new Set();
+    blockedRef.current = new Set();
 
     const idle = new IdleTracker((state) => updatePresence({ state }));
     const onActivity = () => idle.activity();
@@ -202,13 +254,23 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
       if (collaboratorsRef.current === collaborators) collaboratorsRef.current = null;
       if (filesRef.current === files) filesRef.current = null;
       pendingRef.current = [];
+      blockImagesRef.current = false;
       apiRef.current?.updateScene({ collaborators: new Map() });
     };
-  }, [accessId, accessToken, identity, applyRemote, sendScene, updatePresence]);
+  }, [accessId, accessToken, identity, applyRemote, sendScene, updatePresence, removeImages]);
+
+  /** Un invitado sin permiso agregó una imagen (p. ej. pegó elementos de otro tablero): se quita y no sale. */
+  const blockUnsharedImages = useCallback(() => {
+    const blocked = removeImages((fileId) => !roomFileIdsRef.current.has(fileId));
+    if (blocked.length === 0) return;
+    for (const id of blocked) blockedRef.current.add(id);
+    handlersRef.current.onImageRejected?.("room/images-off");
+  }, [removeImages]);
 
   /** Cada cambio del editor: la escena, la selección (si cambió) y la vista para quien la sigue. */
   const onSceneChange = useCallback(
     (elements: readonly SyncElement[], appState: AppState, files: BinaryFiles) => {
+      if (blockImagesRef.current) blockUnsharedImages();
       sendScene(elements, files);
       // Excalidraw arranca con su propio appState (sin colaboradores) aunque ya se le hayan dado:
       // el invitado lo monta después del snapshot. Se vuelven a pasar cuando no coinciden.
@@ -222,7 +284,7 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
       }
       sessionRef.current?.sendViewport(visibleBounds(appState));
     },
-    [sendScene, updatePresence],
+    [sendScene, updatePresence, blockUnsharedImages],
   );
   const onPointerUpdate = useCallback((payload: PointerPayload) => {
     sessionRef.current?.sendPointer(
@@ -232,7 +294,10 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd }: LiveRo
   }, []);
 
   const state = useMemo<LiveRoomState>(
-    () => (accessId && keyed.roomId === accessId ? { phase: keyed.phase, peers: keyed.peers, end: keyed.end } : INITIAL),
+    () =>
+      accessId && keyed.roomId === accessId
+        ? { phase: keyed.phase, peers: keyed.peers, end: keyed.end, imagesAllowed: keyed.imagesAllowed }
+        : INITIAL,
     [accessId, keyed],
   );
   return { state, onSceneChange, onPointerUpdate };

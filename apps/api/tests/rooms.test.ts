@@ -1,6 +1,10 @@
 import {
   boardRoomResponseSchema,
+  FILE_MAX_BYTES,
+  fileUploadResponseSchema,
   pullResponseSchema,
+  ROOM_GUEST_MAX_BYTES,
+  ROOM_GUEST_MAX_FILES,
   ROOM_MAX_PEERS,
   ROOM_NAMESPACE,
   ROOM_TOKEN_HEADER,
@@ -13,6 +17,7 @@ import {
 import type { AddressInfo } from "node:net";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FilesService, GUEST_ORPHAN_GRACE_MS } from "../src/files/files.service.js";
 import { RoomHub } from "../src/rooms/room-hub.js";
 import { createTestApp, signInAsTestUser, TEST_ORIGIN, type TestApp } from "./helpers.js";
 import { board, client, element, pushBody, stamp, uploadFile } from "./sync-fixtures.js";
@@ -49,6 +54,10 @@ describe("live rooms", () => {
   });
 
   const createRoom = async () => roomLinkSchema.parse((await api.post("/api/rooms", { boardId: "b1" }).expect(201)).body);
+  const createOtherBoardRoom = async () => {
+    await api.push(pushBody({ boards: [board("b2")] })).expect(200);
+    return roomLinkSchema.parse((await api.post("/api/rooms", { boardId: "b2" }).expect(201)).body);
+  };
 
   async function open({ namespace, headers = {}, auth }: TestSocketOptions) {
     const socket = await TestSocket.connect(wsUrl, { namespace, headers: { Origin: TEST_ORIGIN, ...headers }, auth });
@@ -212,24 +221,55 @@ describe("live rooms", () => {
     expect(await other.socket.next("closed")).toEqual({ type: "closed", reason: "deleted" });
   });
 
-  it("lets guests upload and fetch the room's images", async () => {
-    const room = await createRoom();
-    const guest = await join(room, "Nutria");
+  /** Llamadas de invitado (sin sesión, con el token de la sala). */
+  function guestApi(room: RoomLink) {
     const server = testApp.app.getHttpServer();
-    const roomApi = {
+    return {
       post: (path: string, body?: unknown) =>
         request(server).post(path).set("Origin", TEST_ORIGIN).set(ROOM_TOKEN_HEADER, room.token).send(body ?? {}),
       get: (path: string) => request(server).get(path).set(ROOM_TOKEN_HEADER, room.token),
     };
-    await uploadFile(
+  }
+
+  const guestUpload = (room: RoomLink, id: string, bytes: Uint8Array) =>
+    uploadFile(
       testApp.app,
-      roomApi,
-      "pic",
-      new Uint8Array([9, 9]),
+      guestApi(room),
+      id,
+      bytes,
       `/api/public/rooms/${room.id}/files/upload-url`,
       (fileId) => `/api/public/rooms/${room.id}/files/${fileId}/commit`,
     );
+
+  const uploadRequest = (room: RoomLink, body: { id: string; mimeType: string; size: number }) =>
+    guestApi(room).post(`/api/public/rooms/${room.id}/files/upload-url`, body);
+
+  const allowGuestImages = async (room: RoomLink, guestImages = true) =>
+    roomLinkSchema.parse((await api.patch(`/api/rooms/${room.id}`, { guestImages }).expect(200)).body);
+
+  it("keeps guest images off until the owner allows them, and tells the room", async () => {
+    const room = await createRoom();
+    expect(room.guestImages).toBe(false);
+    const guest = await join(room, "Nutria");
+    expect(guest.snapshot.settings).toEqual({ guestImages: false });
+    await uploadRequest(room, { id: "pic", mimeType: "image/png", size: 2 }).expect(403);
+
+    expect(await allowGuestImages(room)).toMatchObject({ id: room.id, guestImages: true });
+    expect(await guest.socket.next("settings")).toEqual({ type: "settings", settings: { guestImages: true } });
+    expect((await join(room, "Tardío")).snapshot.settings).toEqual({ guestImages: true });
+
+    const intruder = client(testApp.app, await signInAsTestUser(testApp.app, `i-${crypto.randomUUID().slice(0, 8)}`));
+    await intruder.patch(`/api/rooms/${room.id}`, { guestImages: false }).expect(404);
+    await api.patch(`/api/rooms/${room.id}`, { guestImages: "yes" }).expect(400);
+  });
+
+  it("lets guests upload and fetch the room's images once allowed", async () => {
+    const room = await createRoom();
+    await allowGuestImages(room);
+    const guest = await join(room, "Nutria");
+    await guestUpload(room, "pic", new Uint8Array([9, 9]));
     // Hasta que un elemento la use, la imagen no se sirve.
+    const roomApi = guestApi(room);
     await roomApi.get(`/api/public/rooms/${room.id}/files/pic`).expect(404);
     guest.socket.emit("elements", { elements: [element("img", 1, { type: "image", fileId: "pic" })] });
     await expect
@@ -237,7 +277,75 @@ describe("live rooms", () => {
       .toBe(200);
     const { url } = sharedFileResponseSchema.parse((await roomApi.get(`/api/public/rooms/${room.id}/files/pic`).expect(200)).body);
     expect(url).toContain("storage-memory");
-    await request(server).get(`/api/public/rooms/${room.id}/files/pic`).set(ROOM_TOKEN_HEADER, "nope").expect(404);
+    await request(testApp.app.getHttpServer()).get(`/api/public/rooms/${room.id}/files/pic`).set(ROOM_TOKEN_HEADER, "nope").expect(404);
+
+    // Apagado otra vez: ver sigue funcionando, subir no.
+    await allowGuestImages(room, false);
+    await roomApi.get(`/api/public/rooms/${room.id}/files/pic`).expect(200);
+    await uploadRequest(room, { id: "more", mimeType: "image/png", size: 2 }).expect(403);
+  });
+
+  it("only takes images, within the room's quota", async () => {
+    const room = await createRoom();
+    await allowGuestImages(room);
+    await uploadRequest(room, { id: "doc", mimeType: "image/svg+xml", size: 2 }).expect(400);
+    await uploadRequest(room, { id: "doc", mimeType: "application/pdf", size: 2 }).expect(400);
+
+    for (let i = 0; i < ROOM_GUEST_MAX_FILES; i++) await uploadRequest(room, { id: `f${i}`, mimeType: "image/png", size: 2 }).expect(200);
+    await uploadRequest(room, { id: "one-more", mimeType: "image/png", size: 2 }).expect(413);
+    // Repetir una que ya cuenta no es una imagen más.
+    await uploadRequest(room, { id: "f0", mimeType: "image/png", size: 2 }).expect(200);
+
+    const other = await createOtherBoardRoom();
+    await allowGuestImages(other);
+    // Llenar la cuota de bytes con imágenes del tamaño máximo; un byte más ya no entra.
+    let left = ROOM_GUEST_MAX_BYTES;
+    for (let i = 0; left > 0; i++) {
+      const size = Math.min(FILE_MAX_BYTES, left);
+      await uploadRequest(other, { id: `big${i}`, mimeType: "image/png", size }).expect(200);
+      left -= size;
+    }
+    await uploadRequest(other, { id: "over", mimeType: "image/png", size: 1 }).expect(413);
+  });
+
+  it("collects unused guest images after a day, the owner's after the usual grace", async () => {
+    const room = await createRoom();
+    await allowGuestImages(room);
+    await guestUpload(room, "guest-spam", new Uint8Array([1]));
+    await uploadFile(testApp.app, api, "owner-draft", new Uint8Array([2]));
+
+    const files = testApp.app.get(FilesService);
+    const now = Date.now();
+    await files.collectGarbage(now);
+    await files.collectGarbage(now + GUEST_ORPHAN_GRACE_MS + 1000);
+    await api.get("/api/files/guest-spam").expect(404);
+    await api.get("/api/files/owner-draft").expect(302);
+  });
+
+  it("never lets a guest decide the bytes behind the owner's image", async () => {
+    const room = await createRoom();
+    await allowGuestImages(room);
+    // El dueño empezó a subir "mine": un invitado no puede pisar esa subida.
+    await api.post("/api/files/upload-url", { id: "mine", mimeType: "image/png", size: 2 }).expect(200);
+    await uploadRequest(room, { id: "mine", mimeType: "image/png", size: 2 }).expect(409);
+
+    // Un invitado subió "race" primero: cuando el dueño sube la misma imagen, sube sus bytes.
+    await guestUpload(room, "race", new Uint8Array([6, 6, 6]));
+    const owner = fileUploadResponseSchema.parse(
+      (await api.post("/api/files/upload-url", { id: "race", mimeType: "image/png", size: 2 }).expect(200)).body,
+    );
+    expect(owner.exists).toBe(false);
+    await uploadFile(testApp.app, api, "race", new Uint8Array([1, 2]));
+    const again = fileUploadResponseSchema.parse(
+      (await api.post("/api/files/upload-url", { id: "race", mimeType: "image/png", size: 2 }).expect(200)).body,
+    );
+    expect(again.exists).toBe(true);
+    await uploadRequest(room, { id: "race", mimeType: "image/png", size: 2 }).expect(200).expect({ exists: true });
+    // Adoptada por el dueño, sigue contando para la cuota de la sala (19 más, no 20).
+    for (let i = 0; i < ROOM_GUEST_MAX_FILES - 1; i++) await uploadRequest(room, { id: `q${i}`, mimeType: "image/png", size: 2 }).expect(200);
+    await uploadRequest(room, { id: "q-last", mimeType: "image/png", size: 2 }).expect(413);
+    // Un invitado solo confirma lo que subió por su sala.
+    await guestApi(room).post(`/api/public/rooms/${room.id}/files/mine/commit`).expect(404);
   });
 });
 

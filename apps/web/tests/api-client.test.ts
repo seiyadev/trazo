@@ -36,6 +36,14 @@ describe("apiFetch", () => {
     });
   });
 
+  it("uses the call's meaning for a status before the generic code", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(403, { code: "forbidden" }));
+    const request = { method: "POST" as const, schema: okSchema, statusErrors: { 403: "room/images-off" as const } };
+    await expect(apiFetch("/x", request)).rejects.toMatchObject({ code: "room/images-off" });
+    fetchMock.mockResolvedValue(jsonResponse(409, { code: "conflict" }));
+    await expect(apiFetch("/x", request)).rejects.toMatchObject({ code: "server/rejected" });
+  });
+
   it("rejects responses that do not match the schema", async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { ok: "yes" }));
     await expect(apiFetch("/things", { schema: okSchema })).rejects.toMatchObject({ code: "server/rejected" });

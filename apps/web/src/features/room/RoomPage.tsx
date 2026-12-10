@@ -10,17 +10,21 @@ import { type LiveRoomState, useLiveRoom } from "@/features/room/use-live-room";
 import { saveSceneCopy } from "@/features/share/save-copy";
 import { errorMessage, EXCALIDRAW_LANG, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
 import { APP_NAME } from "@/lib/constants";
-import { AppError } from "@/lib/errors";
+import { AppError, type AppErrorCode } from "@/lib/errors";
 import { buildRemoteInitialData, Excalidraw, MainMenu, nonDeletedElements } from "@/lib/excalidraw/adapter";
 import type { AppState, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from "@/lib/excalidraw/types";
 import { guestIdentity } from "@/lib/room/identity";
 import type { RoomEnd, Snapshot } from "@/lib/room/room-session";
 import { useTheme } from "@/lib/theme";
 
-const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+const CANVAS_ACTIONS = {
   // Un invitado no vacía el tablero de otro de un clic; sí puede exportar lo que ve.
   canvasActions: { loadScene: false, saveToActiveFile: false, clearCanvas: false, export: { saveFileToDisk: true }, toggleTheme: true },
-};
+} satisfies ExcalidrawProps["UIOptions"];
+// Objetos fijos: Excalidraw compara `tools` por referencia para volver a pintar la barra.
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = { ...CANVAS_ACTIONS, tools: { image: true } };
+/** Sin permiso del dueño: sin herramienta de imagen (y Excalidraw ya no pega ni suelta imágenes). */
+const UI_OPTIONS_WITHOUT_IMAGES: ExcalidrawProps["UIOptions"] = { ...CANVAS_ACTIONS, tools: { image: false } };
 
 /** Ruta `/r/:roomId#k=<token>`: dibujar en el tablero de otra persona, en vivo, sin guardar nada local. */
 export function RoomPage() {
@@ -38,7 +42,12 @@ export function RoomPage() {
     setTitle(snapshot.title);
     setInitial((current) => current ?? buildRemoteInitialData(snapshot.elements, snapshot.appState, useTheme.getState().resolved));
   }, []);
-  const room = useLiveRoom({ access, identity, api, onSnapshot });
+  const onImageRejected = useCallback(
+    (code: AppErrorCode) =>
+      toast({ title: t.room.guest.imageNotShared, description: errorMessage(new AppError(code), t), variant: "warning" }),
+    [t],
+  );
+  const room = useLiveRoom({ access, identity, api, onSnapshot, onImageRejected });
 
   if (!token) return <RoomUnavailable message={t.room.guest.missingToken} />;
   if (!initial && room.state.phase === "ended") return <RoomUnavailable message={endMessage(room.state.end, t)} />;
@@ -166,7 +175,7 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
         theme={theme}
         viewModeEnabled={ended}
         isCollaborating={!ended}
-        UIOptions={UI_OPTIONS}
+        UIOptions={state.imagesAllowed ? UI_OPTIONS : UI_OPTIONS_WITHOUT_IMAGES}
         renderTopRightUI={renderTopRightUI}
         name={title}
         autoFocus
