@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+
+import { compose, composeResult } from "./compose.ts";
 
 // Comprueban el stack de producción (Caddy + API) tal como corre en Docker: lo que antes
 // garantizaba vercel.json ahora vive en apps/web/Caddyfile.
@@ -122,15 +122,9 @@ test("the local S3 lets the app origin download with signed URLs (CORS)", async 
   expect(response.headers()["access-control-allow-origin"]).toBe("http://localhost:8080");
 });
 
-const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-
 /** Corre un subcomando del servicio db-backup dentro del stack. */
 function dbBackup(command: string): string {
-  return execFileSync(
-    "docker",
-    ["compose", "-f", "compose.yml", "-f", "compose.local.yml", "exec", "-T", "db-backup", "db-backup", command],
-    { cwd: REPO_ROOT, encoding: "utf8" },
-  );
+  return compose(["exec", "-T", "db-backup", "db-backup", command]);
 }
 
 test("the database dump lands in S3 and restores into an empty database", () => {
@@ -138,4 +132,11 @@ test("the database dump lands in S3 and restores into an empty database", () => 
   // Las tablas de better-auth, sync y respaldos: un volcado vacío no pasaría de cero.
   const restored = dbBackup("restore-check").match(/\((\d+) tablas\)/);
   expect(Number(restored?.[1])).toBeGreaterThanOrEqual(10);
+});
+
+test("a second API instance refuses to start while the first one runs", () => {
+  // Mismo servicio y misma base que la API del stack, sin esperar los 30 s de un reinicio.
+  const second = composeResult(["run", "--rm", "--no-deps", "-T", "-e", "INSTANCE_LOCK_WAIT_SECONDS=1", "api"]);
+  expect(second.status).toBe(1);
+  expect(`${second.stderr}${second.stdout}`).toMatch(/una sola instancia/);
 });

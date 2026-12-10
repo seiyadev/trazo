@@ -11,7 +11,8 @@ const DAY_MS = 24 * HOUR_MS;
 
 /**
  * Trabajos periódicos del servidor: papelera vencida (con hora del servidor, no del cliente)
- * GC de imágenes y respaldos semanales por usuario. Una sola instancia de la API (docs/backend.md): no hace falta coordinarlos.
+ * GC de imágenes y respaldos semanales por usuario. El candado de instancia (`db/instance-lock.ts`)
+ * garantiza una sola API por base de datos: no hace falta coordinarlos entre réplicas.
  */
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {

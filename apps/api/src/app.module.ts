@@ -9,6 +9,7 @@ import { SessionGuard } from "./auth/session.guard.js";
 import type { Env } from "./config/env.js";
 import { APP_VERSION, AUTH, BACKUP_STORAGE, DATABASE, ENV, STORAGE } from "./config/tokens.js";
 import type { DatabaseHandle } from "./db/database.js";
+import type { InstanceLock } from "./db/instance-lock.js";
 import { HealthController } from "./health/health.controller.js";
 import { BackupsController } from "./backups/backups.controller.js";
 import { BackupsService } from "./backups/backups.service.js";
@@ -47,20 +48,29 @@ export interface AppDependencies {
   database: DatabaseHandle;
   auth: Auth;
   storages: Storages;
+  /** El candado de instancia única (main.ts); las pruebas no lo usan. */
+  instanceLock?: InstanceLock;
 }
 
-/** Cierra el pool de Postgres cuando Nest se apaga (SIGTERM o `app.close()` en pruebas). */
+/**
+ * Cierra el pool de Postgres cuando Nest se apaga (SIGTERM o `app.close()` en pruebas) y suelta
+ * el candado de instancia al final, cuando ya nada escribe.
+ */
 class DatabaseCloser implements OnApplicationShutdown {
-  constructor(private readonly database: DatabaseHandle) {}
+  constructor(
+    private readonly database: DatabaseHandle,
+    private readonly instanceLock?: InstanceLock,
+  ) {}
 
   async onApplicationShutdown(): Promise<void> {
     await this.database.close();
+    await this.instanceLock?.release();
   }
 }
 
 @Module({})
 export class AppModule {
-  static forRoot({ env, database, auth, storages }: AppDependencies): DynamicModule {
+  static forRoot({ env, database, auth, storages, instanceLock }: AppDependencies): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -78,7 +88,7 @@ export class AppModule {
       providers: [
         { provide: ENV, useValue: env },
         { provide: DATABASE, useValue: database.db },
-        { provide: DatabaseCloser, useValue: new DatabaseCloser(database) },
+        { provide: DatabaseCloser, useValue: new DatabaseCloser(database, instanceLock) },
         { provide: AUTH, useValue: auth },
         { provide: STORAGE, useValue: storages.files },
         { provide: BACKUP_STORAGE, useValue: storages.backups },

@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 const DEFAULT_PORT = 3000;
+/** Lo que un reinicio solapado (el contenedor viejo aún cerrando) tarda en soltar el candado. */
+const DEFAULT_INSTANCE_LOCK_WAIT_SECONDS = 30;
 /** Por IP y minuto. Holgado: un dispositivo sincronizando hace varias peticiones seguidas. */
 const DEFAULT_RATE_LIMIT_PER_MINUTE = 600;
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
@@ -48,6 +50,8 @@ export const envSchema = z
     LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_PER_MINUTE),
     DATABASE_URL: databaseUrlSchema,
+    /** Espera por el candado de instancia única antes de rendirse (docs/backend.md). */
+    INSTANCE_LOCK_WAIT_SECONDS: z.coerce.number().int().nonnegative().default(DEFAULT_INSTANCE_LOCK_WAIT_SECONDS),
     BETTER_AUTH_SECRET: z.string().min(MIN_SECRET_LENGTH, `Mínimo ${MIN_SECRET_LENGTH} caracteres (openssl rand -base64 32)`),
     GITHUB_CLIENT_ID: optionalString,
     GITHUB_CLIENT_SECRET: optionalString,
