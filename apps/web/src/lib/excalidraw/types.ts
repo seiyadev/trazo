@@ -17,10 +17,12 @@ export type {
   AppState,
   BinaryFileData,
   BinaryFiles,
+  Collaborator,
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
   ExcalidrawProps,
   LibraryItems,
+  SocketId,
   ToolType,
   UIAppState,
 } from "@excalidraw/excalidraw/types";

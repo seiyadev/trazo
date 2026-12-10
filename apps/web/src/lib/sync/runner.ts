@@ -4,6 +4,7 @@ import { db } from "@/lib/db/schema";
 import { isAppError } from "@/lib/errors";
 import { publish, subscribe, type SyncMessage } from "@/lib/sync/channel";
 import { runSync } from "@/lib/sync/engine";
+import { openPokeChannel } from "@/lib/sync/poke";
 import { setSyncStatus, type SyncStatus, useSyncStatus } from "@/lib/sync/sync-store";
 import type { SyncTransport } from "@/lib/sync/transport";
 
@@ -39,6 +40,7 @@ export class SyncRunner {
   private interval: ReturnType<typeof setInterval> | null = null;
   private outboxWatch: Subscription | null = null;
   private unsubscribe: (() => void) | null = null;
+  private closePokes: (() => void) | null = null;
   private stopped = false;
 
   private readonly transport: SyncTransport;
@@ -106,6 +108,7 @@ export class SyncRunner {
       },
       error: (error: unknown) => console.warn("[trazo] outbox watch failed", error),
     });
+    this.closePokes = openPokeChannel(() => void this.run());
     void this.run();
   }
 
@@ -115,6 +118,8 @@ export class SyncRunner {
     this.leading = false;
     this.outboxWatch?.unsubscribe();
     this.outboxWatch = null;
+    this.closePokes?.();
+    this.closePokes = null;
     for (const timer of [this.pushTimer, this.retryTimer]) if (timer) clearTimeout(timer);
     if (this.interval) clearInterval(this.interval);
     this.pushTimer = this.retryTimer = this.interval = null;

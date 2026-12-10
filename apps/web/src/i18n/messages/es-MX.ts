@@ -328,6 +328,43 @@ export const esMX = {
     },
   },
 
+  room: {
+    menu: "Sala en vivo…",
+    title: "Sala en vivo",
+    detail:
+      "Quien tenga el enlace dibuja contigo en tiempo real, sin cuenta. Lo que hagan se guarda en este tablero.",
+    signInFirst: "Inicia sesión en Ajustes → Cuenta para abrir una sala.",
+    loading: "Cargando…",
+    none: "Este tablero no tiene una sala abierta.",
+    create: "Abrir sala",
+    creating: "Abriendo sala…",
+    link: "Enlace de la sala",
+    copy: "Copiar enlace",
+    copied: "Enlace copiado",
+    copyFailed: "No se pudo copiar. Selecciona el enlace y cópialo a mano.",
+    close: "Cerrar sala",
+    closed: "Sala cerrada",
+    failed: "No se pudo completar",
+    people: (count: number) => plural(count, { one: "# persona en la sala", other: "# personas en la sala" }),
+    live: (count: number) => `En vivo · ${count}`,
+    reconnecting: "Reconectando…",
+    guest: {
+      loading: "Entrando a la sala…",
+      unavailable: "No se puede entrar a esta sala",
+      missingToken: "El enlace está incompleto: falta la parte que va después de #.",
+      closedTitle: "La sala se cerró",
+      closedDetail: "Ya no se guardan cambios aquí. Puedes guardar una copia en tus tableros.",
+      saveCopy: "Guardar copia",
+      copySaved: "Copia guardada en tus tableros",
+      copyFailed: "No se pudo guardar la copia",
+    },
+    names: {
+      colors: ["azul", "verde", "naranja", "violeta", "turquesa", "rosa", "ámbar", "índigo", "coral", "menta"],
+      animals: ["Nutria", "Zorro", "Búho", "Ballena", "Colibrí", "Tortuga", "Panda", "Ajolote", "Jaguar", "Delfín", "Koala", "Pingüino"],
+      name: (animal: string, color: string) => `${animal} ${color}`,
+    },
+  },
+
   serverBackups: {
     title: "Copias en el servidor",
     detail:
@@ -450,6 +487,8 @@ export const esMX = {
     "auth/cancelled": "Se canceló la operación.",
     "share/not-found": "Este enlace no existe o se dejó de compartir.",
     "share/board-not-synced": "Este tablero aún no llega al servidor. Espera a que se sincronice y vuelve a intentarlo.",
+    "room/not-found": "Esta sala no existe o ya se cerró.",
+    "room/full": "La sala está llena. Inténtalo más tarde.",
   },
 
   toast: {

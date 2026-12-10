@@ -1,0 +1,200 @@
+import { roomTokenFromFragment } from "@trazo/shared";
+import { Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { RoomTopBar } from "@/features/room/RoomTopBar";
+import { type LiveRoomState, useLiveRoom } from "@/features/room/use-live-room";
+import { saveSceneCopy } from "@/features/share/save-copy";
+import { errorMessage, EXCALIDRAW_LANG, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
+import { APP_NAME } from "@/lib/constants";
+import { AppError } from "@/lib/errors";
+import { buildRemoteInitialData, Excalidraw, MainMenu, nonDeletedElements } from "@/lib/excalidraw/adapter";
+import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from "@/lib/excalidraw/types";
+import { guestIdentity } from "@/lib/room/identity";
+import type { RoomEnd, Snapshot } from "@/lib/room/room-session";
+import { useTheme } from "@/lib/theme";
+
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+  // Un invitado no vacía el tablero de otro de un clic; sí puede exportar lo que ve.
+  canvasActions: { loadScene: false, saveToActiveFile: false, clearCanvas: false, export: { saveFileToDisk: true }, toggleTheme: true },
+};
+
+/** Ruta `/r/:roomId#k=<token>`: dibujar en el tablero de otra persona, en vivo, sin guardar nada local. */
+export function RoomPage() {
+  const { roomId = "" } = useParams();
+  const t = useT();
+  const token = useMemo(() => roomTokenFromFragment(window.location.hash), []);
+  const access = useMemo(() => (token ? { id: roomId, token } : null), [roomId, token]);
+  // Nombre y color al azar por visita: el invitado no tiene cuenta y la sala no guarda quién entró.
+  const [identity] = useState(() => guestIdentity(t.room.names));
+  const [initial, setInitial] = useState<ExcalidrawInitialDataState | null>(null);
+  const [title, setTitle] = useState("");
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+
+  const onSnapshot = useCallback((snapshot: Snapshot) => {
+    setTitle(snapshot.title);
+    setInitial((current) => current ?? buildRemoteInitialData(snapshot.elements, snapshot.appState, useTheme.getState().resolved));
+  }, []);
+  const room = useLiveRoom({ access, identity, api, onSnapshot });
+
+  if (!token) return <RoomUnavailable message={t.room.guest.missingToken} />;
+  if (!initial && room.state.phase === "ended") return <RoomUnavailable message={endMessage(room.state.end, t)} />;
+  if (!initial) return <RoomLoading />;
+  return (
+    <RoomCanvas
+      title={title}
+      initialData={initial}
+      state={room.state}
+      onApi={setApi}
+      api={api}
+      onSceneChange={room.onSceneChange}
+      onPointerUpdate={room.onPointerUpdate}
+    />
+  );
+}
+
+function endMessage(end: RoomEnd | null, t: ReturnType<typeof useT>): string {
+  return errorMessage(new AppError(end === "full" ? "room/full" : "room/not-found"), t);
+}
+
+function RoomLoading() {
+  const t = useT();
+  return (
+    <main className="grid h-full place-content-center gap-3 text-center" aria-busy="true">
+      <Loader2 className="mx-auto text-fg-subtle motion-safe:animate-spin" size={20} strokeWidth={1.75} aria-hidden />
+      <p role="status" className="font-mono text-mono text-fg-muted">
+        {t.room.guest.loading}
+      </p>
+    </main>
+  );
+}
+
+function RoomUnavailable({ message }: { message: string }) {
+  const t = useT();
+
+  useEffect(() => {
+    document.title = t.common.pageTitle(t.room.guest.unavailable);
+  }, [t]);
+
+  return (
+    <main className="grid h-full place-content-center gap-4 p-6 text-center" data-testid="room-unavailable">
+      <h1 className="font-display text-heading-lg">{t.room.guest.unavailable}</h1>
+      <p className="text-body text-fg-muted">{message}</p>
+      <div className="flex justify-center">
+        <Button asChild variant="outline">
+          <Link to="/">{t.common.backToBoards}</Link>
+        </Button>
+      </div>
+    </main>
+  );
+}
+
+interface RoomCanvasProps {
+  title: string;
+  initialData: ExcalidrawInitialDataState;
+  state: LiveRoomState;
+  api: ExcalidrawImperativeAPI | null;
+  onApi: (api: ExcalidrawImperativeAPI) => void;
+  onSceneChange: ReturnType<typeof useLiveRoom>["onSceneChange"];
+  onPointerUpdate: ReturnType<typeof useLiveRoom>["onPointerUpdate"];
+}
+
+function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPointerUpdate }: RoomCanvasProps) {
+  const t = useT();
+  const locale = useLocale();
+  const navigate = useNavigate();
+  const theme = useTheme((current) => current.resolved);
+  const setThemeMode = useTheme((current) => current.setMode);
+  const [elementCount, setElementCount] = useState(() => initialData.elements?.length ?? 0);
+  const ended = state.phase === "ended";
+
+  useEffect(() => restoreDocumentLanguage, []);
+  useEffect(() => {
+    document.title = t.common.pageTitle(title);
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [title, t]);
+
+  const goHome = useCallback(() => navigate("/"), [navigate]);
+
+  const saveCopy = useCallback(async () => {
+    if (!api) return;
+    try {
+      const copy = await saveSceneCopy(api, t.board.copyOf(title));
+      toast({ title: t.room.guest.copySaved, variant: "success" });
+      navigate(`/b/${copy.id}`);
+    } catch (error) {
+      toast({ title: t.room.guest.copyFailed, description: errorMessage(error, t), variant: "error" });
+    }
+  }, [api, navigate, t, title]);
+
+  const renderTopRightUI = useCallback(
+    (isMobile: boolean) => (
+      <RoomTopBar title={title} state={state} compact={isMobile} onBack={goHome} onSaveCopy={() => void saveCopy()} />
+    ),
+    [title, state, goHome, saveCopy],
+  );
+
+  return (
+    <main
+      className="relative h-full w-full"
+      data-testid="room-page"
+      data-phase={state.phase}
+      data-element-count={elementCount}
+    >
+      <h1 className="sr-only">{title}</h1>
+      <Excalidraw
+        excalidrawAPI={onApi}
+        initialData={initialData}
+        langCode={EXCALIDRAW_LANG[locale]}
+        theme={theme}
+        viewModeEnabled={ended}
+        isCollaborating={!ended}
+        UIOptions={UI_OPTIONS}
+        renderTopRightUI={renderTopRightUI}
+        name={title}
+        autoFocus
+        aiEnabled={false}
+        onPointerUpdate={ended ? undefined : onPointerUpdate}
+        onChange={(elements, appState, files) => {
+          if (!ended) onSceneChange(elements, files);
+          setElementCount(nonDeletedElements(elements).length);
+          // Tema cambiado dentro de Excalidraw: pasa a ser el tema de la app.
+          if (appState.theme !== useTheme.getState().resolved) setThemeMode(appState.theme);
+        }}
+      >
+        <MainMenu>
+          <MainMenu.Item onSelect={goHome}>{t.common.boards}</MainMenu.Item>
+          <MainMenu.Item onSelect={() => void saveCopy()}>{t.room.guest.saveCopy}</MainMenu.Item>
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.Export />
+          <MainMenu.DefaultItems.SaveAsImage />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.Help />
+        </MainMenu>
+      </Excalidraw>
+
+      {ended ? (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-(--z-sticky) flex justify-center px-4">
+          <div
+            role="status"
+            data-testid="room-ended"
+            className="pointer-events-auto grid max-w-md gap-2 rounded-2xl border border-border-strong bg-bg-elevated px-4 py-3 shadow-md"
+          >
+            <p className="text-body-sm font-medium text-fg-default">{t.room.guest.closedTitle}</p>
+            <p className="text-body-sm text-fg-muted">{t.room.guest.closedDetail}</p>
+            <div>
+              <Button size="sm" onClick={() => void saveCopy()}>
+                {t.room.guest.saveCopy}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}

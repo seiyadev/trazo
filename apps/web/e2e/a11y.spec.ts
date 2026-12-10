@@ -12,8 +12,12 @@ async function dashboardWithBoard(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByTestId("import-input").setInputFiles(FIXTURE);
   await expect(card(page, "sample")).toBeVisible();
-  // El toast de la importación entra con animación: axe debe verlo ya asentado, no a medio entrar.
-  await expect(page.locator('[data-slot="toast"]').first()).toBeVisible();
+  // El toast de la importación entra y sale con animación (sale solo a los 5 s, quizá a media
+  // auditoría): se cierra y se espera a que se vaya para que axe no mida un texto semitransparente.
+  const toast = page.locator('[data-slot="toast"]').first();
+  await expect(toast).toBeVisible();
+  await toast.locator('[data-slot="toast-close"]').click();
+  await expect(page.locator('[data-slot="toast"]')).toHaveCount(0);
 }
 
 test("dashboard with an active folder and tag filter", async ({ page }) => {

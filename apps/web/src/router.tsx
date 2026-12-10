@@ -25,6 +25,13 @@ export const router = createBrowserRouter([
           Component: async () => (await import("@/features/share/ShareViewerPage")).ShareViewerPage,
         },
       },
+      {
+        // Sala en vivo para invitados: lazy como el editor.
+        path: "r/:roomId",
+        lazy: {
+          Component: async () => (await import("@/features/room/RoomPage")).RoomPage,
+        },
+      },
       { path: "*", Component: NotFound },
     ],
   },

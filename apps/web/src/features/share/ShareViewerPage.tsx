@@ -5,13 +5,13 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { missingImageIds, toBinaryFile } from "@/features/share/remote-files";
+import { missingImageIds, toBinaryFile } from "@/lib/excalidraw/remote-files";
+import { saveSceneCopy } from "@/features/share/save-copy";
 import { SharedTopBar } from "@/features/share/SharedTopBar";
 import { useSharedBoardPolling } from "@/features/share/use-shared-board";
 import { errorMessage, EXCALIDRAW_LANG, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
 import { fetchSharedBoard, fetchSharedFile } from "@/lib/api/shares";
 import { APP_NAME } from "@/lib/constants";
-import { createBoardFromScene } from "@/lib/db/boards";
 import { AppError } from "@/lib/errors";
 import {
   buildRemoteInitialData,
@@ -19,11 +19,8 @@ import {
   Excalidraw,
   MainMenu,
   restoreRemoteElements,
-  sceneHash,
 } from "@/lib/excalidraw/adapter";
-import { pickPersistedAppState, toFileRecords } from "@/lib/excalidraw/scene-utils";
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from "@/lib/excalidraw/types";
-import { collectFileIds } from "@/lib/search";
 import { useTheme } from "@/lib/theme";
 
 type ViewerState =
@@ -173,14 +170,7 @@ function SharedBoardView({ shareId, token, initial, initialEtag, onGone }: Share
   const saveCopy = useCallback(async () => {
     if (!api) return;
     try {
-      const elements = api.getSceneElements();
-      const copy = await createBoardFromScene({
-        title: t.board.copyOf(title),
-        elements,
-        appState: pickPersistedAppState(api.getAppState()),
-        files: await toFileRecords(api.getFiles(), collectFileIds(elements)),
-        sceneHash: sceneHash(elements),
-      });
+      const copy = await saveSceneCopy(api, t.board.copyOf(title));
       toast({ title: t.share.viewer.copySaved, variant: "success" });
       navigate(`/b/${copy.id}`);
     } catch (error) {

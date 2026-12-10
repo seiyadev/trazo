@@ -1,4 +1,4 @@
-import { ArrowLeft, PenLine, Pencil, Share2, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, PenLine, Pencil, Radio, Share2, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router";
 
@@ -23,13 +23,16 @@ import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
 import { useRemoteChanges } from "@/features/editor/use-remote-changes";
 import { usePenInput } from "@/features/editor/use-pen-input";
 import type { EditorData } from "@/features/editor/load-editor-data";
+import { LiveRoomBadge } from "@/features/room/LiveRoomBadge";
+import { LiveRoomDialog } from "@/features/room/LiveRoomDialog";
+import { useOwnerRoom } from "@/features/room/use-owner-room";
 import { useDeviceSettings } from "@/features/settings/use-device-settings";
+import { saveSceneCopy } from "@/features/share/save-copy";
 import { ShareBoardDialog } from "@/features/share/ShareBoardDialog";
 import { EXCALIDRAW_LANG, getMessages, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
 import { registerFlushBeforeClose } from "@/lib/db/close-guard";
-import { createBoardFromScene } from "@/lib/db/boards";
 import { loadLibraryItems, saveLibraryFromEditor, updateDeviceSettings } from "@/lib/db/meta";
 import type { Board } from "@/lib/db/types";
 import {
@@ -51,9 +54,7 @@ import type {
   LibraryItems,
   OrderedExcalidrawElement,
 } from "@/lib/excalidraw/types";
-import { pickPersistedAppState, toFileRecords } from "@/lib/excalidraw/scene-utils";
 import { type PenFlags, reconcilePenFlags } from "@/lib/pen/pen-flags";
-import { collectFileIds } from "@/lib/search";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -109,14 +110,7 @@ function showPurgedNotice(
   const saveCopy = async () => {
     const api = apiRef.current;
     if (!api) return;
-    const elements = api.getSceneElements();
-    const copy = await createBoardFromScene({
-      title: t.board.copyOf(board.title),
-      elements,
-      appState: pickPersistedAppState(api.getAppState()),
-      files: await toFileRecords(api.getFiles(), collectFileIds(elements)),
-      sceneHash: sceneHash(elements),
-    });
+    const copy = await saveSceneCopy(api, t.board.copyOf(board.title));
     toast({ title: t.sync.copySaved, variant: "success" });
     navigate(`/b/${copy.id}`);
   };
@@ -193,6 +187,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const [renameOpen, setRenameOpen] = useState(false);
   const [penSettingsOpen, setPenSettingsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [roomOpen, setRoomOpen] = useState(false);
   const [penMode, setPenMode] = useState(data.device.penMode);
   const controllerRef = useRef<SaveController | null>(null);
   const penFlagsRef = useRef<PenFlags>(data.device);
@@ -205,7 +200,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   );
   const hoverOverlayRef = useRef<HTMLDivElement>(null);
 
-  useCanvasViewport(!renameOpen && !penSettingsOpen && !shareOpen);
+  useCanvasViewport(!renameOpen && !penSettingsOpen && !shareOpen && !roomOpen);
   usePenInput(api, penInputOptions, hoverOverlayRef);
   const libraryAdapter = useMemo(() => createLibraryAdapter(), []);
   useHandleLibrary({ excalidrawAPI: api, adapter: libraryAdapter });
@@ -219,6 +214,9 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const onPurged = useCallback(() => showPurgedNotice(board, apiRef, navigate), [board, navigate]);
   useRemoteChanges(api, board.id, { onLibraryChanged, onPurged });
   const commands = useMemo(() => (api ? createEditorCommands(api) : null), [api]);
+  // Otra pestaña con el tablero (solo lectura) no entra: la sala la lleva la que edita.
+  const liveRoom = useOwnerRoom(board.id, api, !readOnly);
+  const { onSceneChange: sendToRoom } = liveRoom;
 
   // Ciclo de vida del autoguardado: un controlador por montaje, con flush cuando la pestaña se oculta,
   // la página se descarga, cambia la ruta u otra pestaña toma el tablero.
@@ -298,6 +296,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const handleChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       controllerRef.current?.handleChange(elements, appState, files);
+      sendToRoom(elements, files);
 
       // Tema cambiado dentro de Excalidraw (Alt+Shift+D): pasa a ser el tema de la app.
       const themeState = useTheme.getState();
@@ -314,7 +313,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
         if (!readOnly) void updateDeviceSettings(persist);
       }
     },
-    [readOnly],
+    [readOnly, sendToRoom],
   );
 
   // Vuelve a la vista del dashboard de la que se vino (carpeta, filtros, búsqueda).
@@ -328,9 +327,10 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
         compact={isMobile}
         onBack={goHome}
         onRename={readOnly ? undefined : () => setRenameOpen(true)}
+        room={liveRoom.room ? <LiveRoomBadge state={liveRoom.state} compact={isMobile} /> : null}
       />
     ),
-    [board.title, readOnly, status, goHome],
+    [board.title, readOnly, status, goHome, liveRoom.room, liveRoom.state],
   );
 
   return (
@@ -352,6 +352,8 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
         autoFocus
         handleKeyboardGlobally
         aiEnabled={false}
+        isCollaborating={liveRoom.room !== null}
+        onPointerUpdate={liveRoom.room ? liveRoom.onPointerUpdate : undefined}
       >
         <MainMenu>
           <MainMenu.Item icon={<ArrowLeft size={16} strokeWidth={1.75} />} onSelect={goHome}>
@@ -365,6 +367,11 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
           <MainMenu.Item icon={<Share2 size={16} strokeWidth={1.75} />} onSelect={() => setShareOpen(true)}>
             {t.share.menu}
           </MainMenu.Item>
+          {readOnly ? null : (
+            <MainMenu.Item icon={<Radio size={16} strokeWidth={1.75} />} onSelect={() => setRoomOpen(true)}>
+              {t.room.menu}
+            </MainMenu.Item>
+          )}
           <MainMenu.Separator />
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
@@ -441,6 +448,15 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
       <RenameBoardDialog boardId={board.id} title={board.title} open={renameOpen} onOpenChange={setRenameOpen} />
       <PenSettingsDialog open={penSettingsOpen} onOpenChange={setPenSettingsOpen} />
       <ShareBoardDialog boardId={board.id} open={shareOpen} onOpenChange={setShareOpen} />
+      <LiveRoomDialog
+        boardId={board.id}
+        open={roomOpen}
+        onOpenChange={setRoomOpen}
+        room={liveRoom.room}
+        loading={liveRoom.loading}
+        state={liveRoom.state}
+        onRoomChange={liveRoom.setRoom}
+      />
       <AlertDialog
         open={blocker.state === "blocked"}
         onOpenChange={(open) => {

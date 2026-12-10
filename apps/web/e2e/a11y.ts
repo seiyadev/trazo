@@ -43,6 +43,8 @@ export async function expectNoA11yViolations(
 ) {
   for (const theme of themes) {
     await setTheme(page, theme);
+    // Dos frames: las transiciones del cambio de tema existen hasta el siguiente cálculo de estilos.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await settleAnimations(page.locator(include ?? "body").first());
     let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
     if (include) builder = builder.include(include);

@@ -52,9 +52,16 @@ export function client(app: NestExpressApplication, cookie: string) {
 }
 
 /** Sube una imagen como lo hace la app: URL firmada (almacén en memoria), PUT y commit. */
-export async function uploadFile(app: NestExpressApplication, api: ReturnType<typeof client>, id: string, bytes: Uint8Array) {
+export async function uploadFile(
+  app: NestExpressApplication,
+  api: Pick<ReturnType<typeof client>, "post">,
+  id: string,
+  bytes: Uint8Array,
+  uploadPath = "/api/files/upload-url",
+  commitPath = (fileId: string) => `/api/files/${fileId}/commit`,
+) {
   const response = fileUploadResponseSchema.parse(
-    (await api.post("/api/files/upload-url", { id, mimeType: "image/png", size: bytes.byteLength }).expect(200)).body,
+    (await api.post(uploadPath, { id, mimeType: "image/png", size: bytes.byteLength }).expect(200)).body,
   );
   if (response.exists) return;
   const url = new URL(response.url);
@@ -64,5 +71,5 @@ export async function uploadFile(app: NestExpressApplication, api: ReturnType<ty
     .set("Content-Type", "image/png")
     .send(Buffer.from(bytes))
     .expect(200);
-  await api.post(`/api/files/${id}/commit`).expect(200);
+  await api.post(commitPath(id)).expect(200);
 }

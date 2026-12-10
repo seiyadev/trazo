@@ -85,6 +85,27 @@ test("shared board links: the viewer route is the app, the API answers a JSON 40
   expect(await api.json()).toEqual({ code: "not_found" });
 });
 
+test("live rooms: the room route is the app and the websocket upgrades through Caddy", async ({ page, request }) => {
+  const route = await request.get("/r/some-room");
+  expect(route.ok()).toBe(true);
+  expect(route.headers()["content-type"]).toMatch(/text\/html/);
+  const api = await request.get("/api/public/rooms/some-room/files/some-file", { headers: { "x-room-token": "nope" } });
+  expect(api.status()).toBe(404);
+  expect(await api.json()).toEqual({ code: "not_found" });
+
+  await page.goto("/");
+  // Sin sesión el canal de sync responde con un cierre propio: el upgrade llegó a la API.
+  const closeCode = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws`);
+        socket.onopen = () => socket.send(JSON.stringify({ type: "sync" }));
+        socket.onclose = (event) => resolve(event.code);
+      }),
+  );
+  expect(closeCode).toBe(4401);
+});
+
 test("the local S3 lets the app origin download with signed URLs (CORS)", async ({ request }) => {
   const response = await request.fetch("http://localhost:9000/trazo-files/nothing", {
     method: "OPTIONS",

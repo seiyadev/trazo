@@ -1,7 +1,7 @@
 import { SHARE_TOKEN_HEADER } from "@trazo/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { missingImageIds, toBinaryFile } from "@/features/share/remote-files";
+import { missingImageIds, toBinaryFile } from "@/lib/excalidraw/remote-files";
 import { createBoardShare, fetchSharedBoard, revokeShare } from "@/lib/api/shares";
 import { AppError } from "@/lib/errors";
 

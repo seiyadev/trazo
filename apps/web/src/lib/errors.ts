@@ -21,6 +21,8 @@ export const APP_ERROR_CODES = [
   "auth/cancelled",
   "share/not-found",
   "share/board-not-synced",
+  "room/not-found",
+  "room/full",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

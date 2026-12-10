@@ -6,12 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { useAccount } from "@/features/account/account-store";
-import { syncNow } from "@/features/account/use-device-sync";
+import { onceSynced } from "@/features/share/once-synced";
 import { errorMessage, useLocale, useT } from "@/i18n";
 import { createBoardShare, getBoardShare, revokeShare } from "@/lib/api/shares";
-import { AppError } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
-import { waitForSync } from "@/lib/sync/sync-store";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 
@@ -75,7 +73,7 @@ function ShareLinkPanel({ boardId }: { boardId: string }) {
 
   const create = () =>
     run(async () => {
-      setState({ status: "ready", share: await createOnceSynced(boardId) });
+      setState({ status: "ready", share: await onceSynced(() => createBoardShare(boardId)) });
     });
 
   const revoke = (share: ShareLink) =>
@@ -134,22 +132,6 @@ function ShareLinkPanel({ boardId }: { boardId: string }) {
       </div>
     </div>
   );
-}
-
-/** Cuánto esperar a que un tablero recién creado suba antes de rendirse. */
-const SYNC_WAIT_MS = 15_000;
-
-/** El servidor solo comparte tableros que ya tiene: si aún no llegó, espera una pasada y reintenta. */
-async function createOnceSynced(boardId: string): Promise<ShareLink> {
-  const startedAt = Date.now();
-  syncNow();
-  try {
-    return await createBoardShare(boardId);
-  } catch (error) {
-    if (!(error instanceof AppError && error.code === "share/board-not-synced")) throw error;
-    await waitForSync(startedAt, SYNC_WAIT_MS);
-    return createBoardShare(boardId);
-  }
 }
 
 async function copyLink(url: string, t: ReturnType<typeof useT>) {

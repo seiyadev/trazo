@@ -1,4 +1,5 @@
 import { AlertTriangle, ArrowLeft, Check, Eye, Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { useT, type Messages } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -26,6 +27,8 @@ interface EditorTopBarProps {
   onBack: () => void;
   /** Ausente en modo de solo lectura. */
   onRename?: () => void;
+  /** Indicador de la sala en vivo, si el tablero tiene una. */
+  room?: ReactNode;
 }
 
 /**
@@ -34,7 +37,7 @@ interface EditorTopBarProps {
  * herramientas. El título es un botón (no un input): los campos de texto sobre
  * el canvas activan Scribble en iPad.
  */
-export function EditorTopBar({ title, status, compact, onBack, onRename }: EditorTopBarProps) {
+export function EditorTopBar({ title, status, compact, onBack, onRename, room }: EditorTopBarProps) {
   const t = useT();
   const { label, Icon, className, spin } = STATUS[status];
 
@@ -60,6 +63,7 @@ export function EditorTopBar({ title, status, compact, onBack, onRename }: Edito
         <Icon size={14} strokeWidth={1.75} className={spin ? "motion-safe:animate-spin" : undefined} aria-hidden />
         <span className={compact ? "sr-only" : undefined}>{label(t)}</span>
       </span>
+      {room}
       {onRename ? (
         <button
           type="button"

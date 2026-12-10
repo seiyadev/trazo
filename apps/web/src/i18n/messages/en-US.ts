@@ -320,6 +320,42 @@ export const enUS: Messages = {
     },
   },
 
+  room: {
+    menu: "Live room…",
+    title: "Live room",
+    detail: "Anyone with the link draws with you in real time, no account needed. What they do is saved to this board.",
+    signInFirst: "Sign in from Settings → Account to open a room.",
+    loading: "Loading…",
+    none: "This board has no open room.",
+    create: "Open room",
+    creating: "Opening room…",
+    link: "Room link",
+    copy: "Copy link",
+    copied: "Link copied",
+    copyFailed: "Couldn’t copy. Select the link and copy it by hand.",
+    close: "Close room",
+    closed: "Room closed",
+    failed: "Couldn’t complete that",
+    people: (count) => plural(count, { one: "# person in the room", other: "# people in the room" }),
+    live: (count) => `Live · ${count}`,
+    reconnecting: "Reconnecting…",
+    guest: {
+      loading: "Joining the room…",
+      unavailable: "Can’t join this room",
+      missingToken: "The link is incomplete: the part after # is missing.",
+      closedTitle: "The room was closed",
+      closedDetail: "Changes are no longer saved here. You can save a copy to your boards.",
+      saveCopy: "Save a copy",
+      copySaved: "Copy saved to your boards",
+      copyFailed: "Couldn’t save the copy",
+    },
+    names: {
+      colors: ["Blue", "Green", "Orange", "Violet", "Teal", "Pink", "Amber", "Indigo", "Coral", "Mint"],
+      animals: ["Otter", "Fox", "Owl", "Whale", "Hummingbird", "Turtle", "Panda", "Axolotl", "Jaguar", "Dolphin", "Koala", "Penguin"],
+      name: (animal, color) => `${color} ${animal}`,
+    },
+  },
+
   serverBackups: {
     title: "Server copies",
     detail: "Every week the server keeps a copy of what was synced, and keeps the last 8. Restore one with “Restore backup”.",
@@ -439,6 +475,8 @@ export const enUS: Messages = {
     "auth/cancelled": "The operation was cancelled.",
     "share/not-found": "This link doesn’t exist or is no longer shared.",
     "share/board-not-synced": "This board hasn’t reached the server yet. Wait for it to sync and try again.",
+    "room/not-found": "This room doesn’t exist or has been closed.",
+    "room/full": "The room is full. Try again later.",
   },
 
   toast: {

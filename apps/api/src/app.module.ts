@@ -1,7 +1,7 @@
 import { type DynamicModule, Module, type OnApplicationShutdown } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
-import { SHARE_TOKEN_HEADER } from "@trazo/shared";
+import { ROOM_TOKEN_HEADER, SHARE_TOKEN_HEADER } from "@trazo/shared";
 import { LoggerModule } from "nestjs-pino";
 import { AccountController } from "./account/account.controller.js";
 import type { Auth } from "./auth/auth.js";
@@ -13,6 +13,11 @@ import { HealthController } from "./health/health.controller.js";
 import { BackupsController } from "./backups/backups.controller.js";
 import { BackupsService } from "./backups/backups.service.js";
 import { FilesController } from "./files/files.controller.js";
+import { RoomHub } from "./rooms/room-hub.js";
+import { PublicRoomsController, RoomsController } from "./rooms/rooms.controller.js";
+import { RoomsService } from "./rooms/rooms.service.js";
+import { SyncPokes } from "./rooms/sync-pokes.js";
+import { WsGateway } from "./rooms/ws-gateway.js";
 import { PublicShareController, ShareController } from "./share/share.controller.js";
 import { ShareService } from "./share/share.service.js";
 import { FilesService } from "./files/files.service.js";
@@ -33,6 +38,7 @@ const REDACTED_PATHS = [
   "req.headers.cookie",
   "req.headers.authorization",
   `req.headers["${SHARE_TOKEN_HEADER}"]`,
+  `req.headers["${ROOM_TOKEN_HEADER}"]`,
   'res.headers["set-cookie"]',
 ];
 
@@ -68,7 +74,7 @@ export class AppModule {
         }),
         ThrottlerModule.forRoot([{ ttl: MINUTE_MS, limit: env.RATE_LIMIT_PER_MINUTE }]),
       ],
-      controllers: [HealthController, AccountController, SyncController, FilesController, BackupsController, ShareController, PublicShareController, MemoryStorageController],
+      controllers: [HealthController, AccountController, SyncController, FilesController, BackupsController, ShareController, PublicShareController, RoomsController, PublicRoomsController, MemoryStorageController],
       providers: [
         { provide: ENV, useValue: env },
         { provide: DATABASE, useValue: database.db },
@@ -85,6 +91,10 @@ export class AppModule {
         FilesService,
         BackupsService,
         ShareService,
+        RoomHub,
+        RoomsService,
+        SyncPokes,
+        WsGateway,
         MaintenanceService,
       ],
       exports: [ENV, DATABASE, AUTH, SessionGuard],

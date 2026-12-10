@@ -23,6 +23,8 @@ export interface ApiRequest<S extends z.ZodType> {
   signal?: AbortSignal;
   /** Qué significa un 404 en esta llamada (por defecto, una petición rechazada). */
   notFound?: AppErrorCode;
+  /** Cabeceras propias (p. ej. el token de una sala). */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -39,10 +41,10 @@ export async function apiFetch<S extends z.ZodType>(path: string, request: ApiRe
   return parsed.data;
 }
 
-async function send(path: string, { method = "GET", body, signal }: ApiRequest<z.ZodType>): Promise<Response> {
+async function send(path: string, { method = "GET", body, signal, headers }: ApiRequest<z.ZodType>): Promise<Response> {
   return sendRaw(path, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });
