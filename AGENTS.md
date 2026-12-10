@@ -2,7 +2,7 @@
 
 Personal multi-board manager on top of upstream Excalidraw. The name is always lowercase: **trazo**. Vite + React SPA, local-first: **data lives in the browser** (IndexedDB via Dexie) and works without an account. Installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
 
-A backend (NestJS API, Postgres, sign-in, device sync, read-only links, live rooms) is being built phase by phase: decisions, tables and the plan are in `docs/backend.md`. Production will be a VPS running `compose.yml` at `https://trazo.seiyadev.com`; until that cutover, Vercel keeps serving the last build with automatic deploys off.
+An optional account adds the server (NestJS API, Postgres, S3/R2): sign-in with GitHub or passkeys (allowlist only), device sync, weekly server backups, read-only links and live rooms with guests. Decisions, tables, protocols and the defaults chosen while building are in `docs/backend.md`. Production will be a VPS running `compose.yml` at `https://trazo.seiyadev.com` (the deploy is the next plan); until that cutover, Vercel keeps serving the last build with automatic deploys off.
 
 ## Layout
 
@@ -30,7 +30,7 @@ Run from the repo root.
 | `pnpm brand` | Copies the brand kit from `trazo-logo` next to the repo (or `BRAND_DIR`, relative to the repo root): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | Every package: `tsc`, ESLint, Vitest (web with `fake-indexeddb`, API with SWC for decorators) |
 | `pnpm e2e` | Playwright on the web production build (`vite preview`): Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm --filter @trazo/web exec playwright install chromium webkit` |
-| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API through the proxy, service worker denylist, database dump and restore drill |
+| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API and `/ws` through the proxy, service worker denylist, database dump and restore drill |
 
 ## Working rules
 
@@ -51,6 +51,9 @@ Run from the repo root.
 7. **Touch-first:** hit areas ≥ 44px, no hover-only actions, layouts from 320px wide, no text inputs over the canvas (iPad Scribble).
 8. **UI copy lives in `src/i18n/messages`** (`es-MX.ts` is the source of the `Messages` type, `en-US.ts` must match). Components use `useT()`, other modules `getMessages()`; ESLint rejects JSX text and literal `aria-label`/`title`/`placeholder`/`alt`. `src/lib` has no UI copy: it throws `AppError` codes that the UI translates with `errorMessage()`. Code comments are Spanish; identifiers and docs (`AGENTS.md`, `DESIGN.md`) are English.
 9. **Synced writes go through the repositories.** Each one stamps HLC clocks and writes the `outbox` in the same Dexie transaction (`syncTables()`); scene writes merge (`mergeElementsIntoScene`), never `put`. Writing `db.boards`/`db.scenes`/`db.folders`/`db.tags`/library directly skips sync.
+10. **Postgres migrations are append-only**, like Dexie versions: change `apps/api/src/db/schema/*`, generate, commit the new `drizzle/` file; never edit a shipped one.
+11. **The server only answers for the session user.** Protected endpoints use `SessionGuard` and scope every query by the user's id; public endpoints (shares, rooms) resolve the owner from an HMAC-derived link token first and only reach that board's data.
+12. **One API instance.** Live rooms are held in memory: running two API containers would split rooms. Scaling out needs a shared room store first.
 
 ## Map
 
@@ -109,9 +112,12 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock.
 - `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
 - `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
-- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, hourly maintenance (trash expiry, file GC, due backups). `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/share/*` — read-only links: owner `GET/POST /api/shares`, `DELETE /api/shares/:id`; public `GET /api/public/shares/:id` (+ `/files/:fileId` → `{ url }`). `src/links/*` — link ids and HMAC-derived tokens (shares and rooms). `src/rooms/*` — live rooms: `ws-gateway` (`/ws` upgrade: Origin, cookie session, `join`/`sync`, limits, heartbeat), `room-hub` (rooms in memory, debounced persistence under the owner's rev, pushes merged in, close on revoke/purge, flush on shutdown), `live-room` (pure state), `sync-pokes`, `rooms.controller` (owner `GET/POST /api/rooms`, `DELETE /api/rooms/:id`; public room images with `X-Room-Token`). `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302. `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
-- **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/`. Never edit a shipped migration (same rule as Dexie versions).
-- New protected endpoints use `@UseGuards(SessionGuard)` and scope every query by the session user's id.
+- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, `SyncEvents` (in-process "this user's data changed"), hourly maintenance (trash expiry, file GC, due backups).
+- `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
+- `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302.
+- `src/links/*` — link ids and HMAC-derived tokens (shares and rooms). `src/share/*` — read-only links: owner `GET/POST /api/shares`, `DELETE /api/shares/:id`; public `GET /api/public/shares/:id` (+ `/files/:fileId` → `{ url }`).
+- `src/rooms/*` — live rooms: `ws-gateway` (`/ws` upgrade: Origin, cookie session, `join`/`sync`, limits, heartbeat), `room-hub` (rooms in memory, debounced persistence under the owner's rev, pushes merged in, close on revoke/purge, flush on shutdown), `live-room` (pure state), `sync-pokes`, `rooms.controller` (owner `GET/POST /api/rooms`, `DELETE /api/rooms/:id`; public room images with `X-Room-Token`).
+- **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/` (hard rule 10).
 
 ## Gotchas
 
