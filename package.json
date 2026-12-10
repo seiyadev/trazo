@@ -13,7 +13,7 @@
     "fonts": "pnpm --filter @trazo/web fonts",
     "brand": "pnpm --filter @trazo/web brand",
     "stack:deps": "docker compose -f compose.yml -f compose.local.yml up -d --wait postgres s3 && docker compose -f compose.yml -f compose.local.yml run --rm s3-init",
-    "stack:up": "docker compose -f compose.yml -f compose.local.yml up -d --build --wait web api postgres s3 && docker compose -f compose.yml -f compose.local.yml run --rm s3-init",
+    "stack:up": "docker compose -f compose.yml -f compose.local.yml up -d --build --wait web api postgres s3 && docker compose -f compose.yml -f compose.local.yml run --rm s3-init && docker compose -f compose.yml -f compose.local.yml up -d --build db-backup",
     "stack:down": "docker compose -f compose.yml -f compose.local.yml down",
     "stack:logs": "docker compose -f compose.yml -f compose.local.yml logs -f"
   },

@@ -42,3 +42,14 @@ export const accountSchema = z.object({
 });
 
 export type Account = z.infer<typeof accountSchema>;
+
+export const serverBackupSchema = z.object({
+  id: z.string(),
+  createdAt: z.number(),
+  size: z.number(),
+  boardCount: z.number(),
+});
+
+export const serverBackupListSchema = z.object({ backups: z.array(serverBackupSchema) });
+
+export type ServerBackup = z.infer<typeof serverBackupSchema>;

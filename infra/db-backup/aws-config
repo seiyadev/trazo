@@ -1,0 +1,4 @@
+# path-style: RustFS lo exige y R2 lo acepta (evita buckets como subdominios).
+[default]
+s3 =
+    addressing_style = path

@@ -10,6 +10,7 @@ interface SignedQuery {
   size: string;
   expires: string;
   signature: string;
+  name?: string;
 }
 
 async function readBody(req: Request): Promise<Uint8Array> {
@@ -38,9 +39,10 @@ export class MemoryStorageController {
   @Get()
   async get(@Query() query: SignedQuery, @Res() res: Response): Promise<void> {
     const storage = this.memory();
-    if (!storage.verify("GET", query.key, 0, Number(query.expires), query.signature)) throw new ForbiddenException();
+    if (!storage.verify("GET", query.key, 0, Number(query.expires), query.signature, query.name)) throw new ForbiddenException();
     const object = storage.getWithType(query.key);
     if (!object) throw new NotFoundException();
+    if (query.name) res.attachment(query.name);
     res.type(object.mimeType).send(Buffer.from(object.body));
   }
 

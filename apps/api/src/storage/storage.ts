@@ -7,7 +7,8 @@ export interface PresignedUpload {
 
 export interface ObjectStorage {
   presignUpload(key: string, mimeType: string, size: number): Promise<PresignedUpload>;
-  presignDownload(key: string): Promise<string>;
+  /** Con `fileName`, el navegador lo baja como adjunto con ese nombre. */
+  presignDownload(key: string, fileName?: string): Promise<string>;
   /** Tamaño del objeto, o null si no existe. */
   sizeOf(key: string): Promise<number | null>;
   put(key: string, body: Uint8Array, mimeType: string): Promise<void>;
@@ -21,4 +22,9 @@ export const PRESIGN_EXPIRES_SECONDS = 15 * 60;
 /** La llave se deriva, no se guarda: `files/<ownerId>/<fileId>`. */
 export function fileObjectKey(ownerId: string, fileId: string): string {
   return `files/${encodeURIComponent(ownerId)}/${encodeURIComponent(fileId)}`;
+}
+
+/** `backups/<ownerId>/<backupId>.zip` en el bucket de respaldos. */
+export function backupObjectKey(ownerId: string, backupId: string): string {
+  return `backups/${encodeURIComponent(ownerId)}/${encodeURIComponent(backupId)}.zip`;
 }

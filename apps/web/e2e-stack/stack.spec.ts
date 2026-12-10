@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 // Comprueban el stack de producción (Caddy + API) tal como corre en Docker: lo que antes
 // garantizaba vercel.json ahora vive en apps/web/Caddyfile.
@@ -67,7 +69,7 @@ test("state-changing API requests from another origin are refused", async ({ req
 });
 
 test("sync and file endpoints require a session", async ({ request }) => {
-  for (const path of ["/api/sync/pull", "/api/files/some-file"]) {
+  for (const path of ["/api/sync/pull", "/api/files/some-file", "/api/backups"]) {
     const response = await request.get(path);
     expect(response.status()).toBe(401);
     expect(await response.json()).toEqual({ code: "unauthorized" });
@@ -80,4 +82,22 @@ test("the local S3 lets the app origin download with signed URLs (CORS)", async 
     headers: { Origin: "http://localhost:8080", "Access-Control-Request-Method": "GET" },
   });
   expect(response.headers()["access-control-allow-origin"]).toBe("http://localhost:8080");
+});
+
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+
+/** Corre un subcomando del servicio db-backup dentro del stack. */
+function dbBackup(command: string): string {
+  return execFileSync(
+    "docker",
+    ["compose", "-f", "compose.yml", "-f", "compose.local.yml", "exec", "-T", "db-backup", "db-backup", command],
+    { cwd: REPO_ROOT, encoding: "utf8" },
+  );
+}
+
+test("the database dump lands in S3 and restores into an empty database", () => {
+  expect(dbBackup("once")).toMatch(/db-backup: trazo-.*\.sql\.gz/);
+  // Las tablas de better-auth, sync y respaldos: un volcado vacío no pasaría de cero.
+  const restored = dbBackup("restore-check").match(/\((\d+) tablas\)/);
+  expect(Number(restored?.[1])).toBeGreaterThanOrEqual(10);
 });

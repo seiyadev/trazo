@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { API_PREFIX } from "@trazo/shared";
-import type { ObjectStorage, PresignedUpload } from "./storage.js";
+import { type ObjectStorage, PRESIGN_EXPIRES_SECONDS, type PresignedUpload } from "./storage.js";
 
 /** Ruta que sirve los objetos en memoria (solo existe con este almacén: pruebas y e2e). */
 export const MEMORY_STORAGE_PATH = `/${API_PREFIX}/storage-memory`;
@@ -26,8 +26,8 @@ export class MemoryStorage implements ObjectStorage {
     return { url: this.sign("PUT", key, size), headers: { "Content-Type": mimeType } };
   }
 
-  async presignDownload(key: string): Promise<string> {
-    return this.sign("GET", key, 0);
+  async presignDownload(key: string, fileName?: string): Promise<string> {
+    return this.sign("GET", key, 0, fileName);
   }
 
   async sizeOf(key: string): Promise<number | null> {
@@ -51,21 +51,22 @@ export class MemoryStorage implements ObjectStorage {
   }
 
   /** Verifica una URL firmada; devuelve la llave y el tamaño permitido, o null. */
-  verify(method: "GET" | "PUT", key: string, size: number, expires: number, signature: string): boolean {
+  verify(method: "GET" | "PUT", key: string, size: number, expires: number, signature: string, fileName = ""): boolean {
     if (!Number.isFinite(expires) || expires < Date.now()) return false;
-    const expected = Buffer.from(this.signature(method, key, size, expires));
+    const expected = Buffer.from(this.signature(method, key, size, expires, fileName));
     const given = Buffer.from(signature);
     return expected.length === given.length && timingSafeEqual(expected, given);
   }
 
-  private sign(method: "GET" | "PUT", key: string, size: number): string {
-    const expires = Date.now() + 15 * 60 * 1000;
+  private sign(method: "GET" | "PUT", key: string, size: number, fileName = ""): string {
+    const expires = Date.now() + PRESIGN_EXPIRES_SECONDS * 1000;
     const params = new URLSearchParams({ key, size: String(size), expires: String(expires) });
-    params.set("signature", this.signature(method, key, size, expires));
+    if (fileName) params.set("name", fileName);
+    params.set("signature", this.signature(method, key, size, expires, fileName));
     return `${this.origin}${MEMORY_STORAGE_PATH}?${params}`;
   }
 
-  private signature(method: string, key: string, size: number, expires: number): string {
-    return createHmac("sha256", this.secret).update(`${method}\n${key}\n${size}\n${expires}`).digest("hex");
+  private signature(method: string, key: string, size: number, expires: number, fileName: string): string {
+    return createHmac("sha256", this.secret).update(`${method}\n${key}\n${size}\n${expires}\n${fileName}`).digest("hex");
   }
 }

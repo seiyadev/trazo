@@ -39,10 +39,10 @@ export class S3Storage implements ObjectStorage {
     return { url, headers: { "Content-Type": mimeType } };
   }
 
-  presignDownload(key: string): Promise<string> {
-    return getSignedUrl(this.signer, new GetObjectCommand({ Bucket: this.config.bucket, Key: key }), {
-      expiresIn: PRESIGN_EXPIRES_SECONDS,
-    });
+  presignDownload(key: string, fileName?: string): Promise<string> {
+    const disposition = fileName ? `attachment; filename="${fileName}"` : undefined;
+    const command = new GetObjectCommand({ Bucket: this.config.bucket, Key: key, ResponseContentDisposition: disposition });
+    return getSignedUrl(this.signer, command, { expiresIn: PRESIGN_EXPIRES_SECONDS });
   }
 
   async sizeOf(key: string): Promise<number | null> {

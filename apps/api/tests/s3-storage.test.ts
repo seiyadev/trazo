@@ -36,4 +36,16 @@ describe.skipIf(!endpoint)("S3Storage against a real S3", () => {
     await storage.delete(key);
     expect(await storage.sizeOf(key)).toBeNull();
   });
+
+  it("puts objects from the server and signs downloads as attachments", async () => {
+    const backupKey = `backups/test/${crypto.randomUUID()}.zip`;
+    await storage.put(backupKey, bytes, "application/zip");
+    expect(await storage.get(backupKey)).toEqual(bytes);
+
+    const download = await fetch(await storage.presignDownload(backupKey, "trazo-backup-2026-01-02.zip"));
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-disposition")).toBe('attachment; filename="trazo-backup-2026-01-02.zip"');
+
+    await storage.delete(backupKey);
+  });
 });

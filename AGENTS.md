@@ -12,9 +12,9 @@ pnpm workspace. Paths in **Map**, **Hard rules** and `DESIGN.md` are relative to
 |---|---|
 | `apps/web` | The SPA (`@trazo/web`), its `Dockerfile` and `Caddyfile` (static files + `/api`, `/ws` proxy + headers) |
 | `apps/api` | NestJS 12 API (`@trazo/api`, ESM), served under `/api` |
-| `packages/shared` | `@trazo/shared`: zod schemas and pure logic shared by web and API. The `source` export condition points at `src/` (Vite, Vitest, typecheck); Node runs `dist/` (`pnpm --filter @trazo/shared build`) |
+| `packages/shared` | `@trazo/shared`: zod schemas and pure logic shared by web and API (sync merge and DTOs, backup zip format). The `source` export condition points at `src/` (Vite, Vitest, typecheck); Node runs `dist/` (`pnpm --filter @trazo/shared build`) |
 | `compose.yml` / `compose.local.yml` | Production stack (`web`, `api`, `postgres`) / local override (ports on `127.0.0.1`, RustFS as S3 in place of R2, `s3-init` buckets + CORS) |
-| `infra/` | Scripts the stack mounts (`s3-init.sh`) |
+| `infra/` | `s3-init.sh` (local buckets + CORS) and `db-backup/` (daily `pg_dump` to S3, keep 14; `db-backup once` / `restore-check`) |
 | `docs/backend.md` | Backend decisions, flows, database tables, sync protocol, phase checklists |
 
 ## Commands
@@ -30,7 +30,7 @@ Run from the repo root.
 | `pnpm brand` | Copies the brand kit from `trazo-logo` next to the repo (or `BRAND_DIR`, relative to the repo root): `tokens.css` → `src/styles/brand-tokens.css`, icons and `og.png` → `public/`. Commit the output |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | Every package: `tsc`, ESLint, Vitest (web with `fake-indexeddb`, API with SWC for decorators) |
 | `pnpm e2e` | Playwright on the web production build (`vite preview`): Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm --filter @trazo/web exec playwright install chromium webkit` |
-| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API through the proxy, service worker denylist |
+| `pnpm e2e:stack` | Playwright against the running stack (`pnpm stack:up`): Caddy headers, SPA fallback, API through the proxy, service worker denylist, database dump and restore drill |
 
 ## Working rules
 
@@ -66,10 +66,11 @@ Run from the repo root.
 - `src/lib/excalidraw/board-lock.ts` — one editing tab per board (Web Locks + BroadcastChannel handoff).
 - `src/lib/excalidraw/commands.ts` — tool/pen-mode commands (future native Pencil bridge).
 - `src/lib/pen/*` — pure pen logic: viewport math, finger gestures, input policy, `PenInputController`, pen flags, hover preview geometry.
-- `src/lib/backup/*` — zip backup / restore (fflate), `.excalidraw` serialization (pure, tested in Node).
+- `src/lib/backup/*` — zip backup / restore from Dexie; the zip format, `.excalidraw` serialization and file names live in `@trazo/shared` (the server writes the same zip).
+- `src/lib/api/backups.ts` — server copies (list, make one now, download URL).
 - `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails, grid focus management.
 - `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
-- `src/features/settings/*` — theme, language, pen settings, storage persistence, backup, about (+ pending update).
+- `src/features/settings/*` — theme, language, pen settings, storage persistence, backup (+ server copies when signed in), about (+ pending update).
 - `src/features/account/*` — account state (`GET /api/me` on start, focus and `online`), lazy better-auth client (GitHub, passkeys, sessions, sign out), Ajustes → Cuenta (with sync status and "Sincronizar ahora"), sidebar account row, failed-sign-in notice, `use-device-sync` (starts/stops the runner, error toast), `SyncOwnerDialog` (device last synced with another account).
 - `src/features/editor/use-remote-changes.ts` — applies `scene-changed` / `library-changed` / `board-purged` to the open editor.
 - `src/app/UpdatePrompt.tsx` — service worker registration; updates wait for the user ("Recargar"). `update-store.ts` keeps the update reachable from Ajustes; `return-store.ts` remembers the dashboard view and the opened board.
@@ -105,7 +106,7 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock.
 - `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
 - `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
-- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, hourly maintenance (trash expiry, file GC). `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/storage/*` — `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
+- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, hourly maintenance (trash expiry, file GC, due backups). `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/backups/*` — weekly per-user zip into the backups bucket (keep 8), `GET /api/backups`, `POST /api/backups`, `GET /api/backups/:id/download` → 302. `src/storage/*` — one store per bucket (`createStorages`): `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
 - **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/`. Never edit a shipped migration (same rule as Dexie versions).
 - New protected endpoints use `@UseGuards(SessionGuard)` and scope every query by the session user's id.
 

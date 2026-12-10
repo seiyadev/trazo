@@ -291,6 +291,21 @@ export const enUS: Messages = {
     row: { signedOut: "No account", unreachable: "Offline", checking: "Account" },
   },
 
+  serverBackups: {
+    title: "Server copies",
+    detail: "Every week the server keeps a copy of what was synced, and keeps the last 8. Restore one with “Restore backup”.",
+    loading: "Loading copies…",
+    empty: "No copies on the server yet.",
+    loadFailed: "Couldn’t load the server copies",
+    summary: (count, size) => `${plural(count, { one: "# board", other: "# boards" })} · ${size}`,
+    download: "Download",
+    downloadLabel: (date) => `Download the copy from ${date}`,
+    createNow: "Make a copy now",
+    creating: "Making a copy…",
+    created: "Copy saved on the server",
+    createFailed: "Couldn’t make the copy",
+  },
+
   sync: {
     title: "Sync",
     status: {

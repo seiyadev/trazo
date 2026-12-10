@@ -1,7 +1,18 @@
-import { BOARD_FIELDS, FOLDER_FIELDS, mergeBoards, TAG_FIELDS } from "@trazo/shared";
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
+import {
+  BACKUP_FORMAT,
+  BACKUP_MANIFEST,
+  BACKUP_VERSION,
+  backupFileName,
+  BOARD_FIELDS,
+  type BackupBoardEntry,
+  type BackupBoardInput,
+  buildBackupArchive,
+  FOLDER_FIELDS,
+  mergeBoards,
+  TAG_FIELDS,
+} from "@trazo/shared";
+import { strFromU8, unzipSync } from "fflate";
 
-import { safeFileName } from "@/lib/blob";
 import { APP_ORIGIN, BACKUP_REMINDER_DAYS, days } from "@/lib/constants";
 import { AppError } from "@/lib/errors";
 import { getFileRecords } from "@/lib/db/files";
@@ -17,16 +28,14 @@ import { legacyClocks } from "@/lib/sync/legacy-clocks";
 import { enqueue, syncTables } from "@/lib/sync/local-writes";
 import { boardToSync, syncedBoardFields } from "@/lib/sync/records";
 
-export const BACKUP_FORMAT = "trazo-backup";
-const MANIFEST = "trazo.json";
-const LIBRARY = "library.excalidrawlib";
+export { BACKUP_FORMAT };
 
 /** Los relojes son opcionales: los respaldos anteriores al sync (0.3.0 y antes) no los tienen. */
 type BoardEntry = Omit<Board, "searchText" | "clocks"> & { clocks?: BoardClocks; file: string; thumbnail?: string };
 
 interface BackupManifest {
   format: typeof BACKUP_FORMAT;
-  version: 1;
+  version: typeof BACKUP_VERSION;
   exportedAt: number;
   origin: string;
   boards: BoardEntry[];
@@ -59,50 +68,33 @@ export async function createBackup(now = Date.now()): Promise<BackupResult> {
   ]);
   const scenesById = new Map(scenes.map((scene) => [scene.boardId, scene]));
   const thumbsById = new Map(thumbnails.map((thumb) => [thumb.boardId, thumb]));
-  const entries: Zippable = {};
-  const manifestBoards: BoardEntry[] = [];
-
+  const inputs: BackupBoardInput[] = [];
   for (const board of boards) {
     const scene = scenesById.get(board.id);
     if (!scene) continue;
     const files = await toBinaryFiles(await getFileRecords(scene.fileIds));
-    const file = `boards/${safeFileName(board.title)}--${board.id}.excalidraw`;
-    entries[file] = strToU8(serializeExcalidrawFile({ elements: scene.elements, appState: scene.appState, files }));
-
-    const entry: BoardEntry = { ...board, file };
-    delete (entry as Partial<Board>).searchText;
+    const { searchText: _searchText, ...entry } = board;
+    void _searchText;
     const thumb = thumbsById.get(board.id);
-    if (thumb) {
-      entry.thumbnail = `thumbnails/${board.id}.png`;
-      // El PNG ya está comprimido.
-      entries[entry.thumbnail] = [new Uint8Array(thumb.data), { level: 0 }];
-    }
-    manifestBoards.push(entry);
+    inputs.push({
+      entry: entry as Omit<BackupBoardEntry, "file" | "thumbnail">,
+      sceneJson: serializeExcalidrawFile({ elements: scene.elements, appState: scene.appState, files }),
+      thumbnail: thumb ? new Uint8Array(thumb.data) : undefined,
+    });
   }
 
-  const manifest: BackupManifest = {
-    format: BACKUP_FORMAT,
-    version: 1,
+  const { zip, boardCount } = buildBackupArchive({
     exportedAt: now,
     origin: APP_ORIGIN,
-    boards: manifestBoards,
+    boards: inputs,
     folders,
     tags,
-  };
-  if (libraryItems.length) {
-    manifest.library = LIBRARY;
-    entries[LIBRARY] = strToU8(
-      JSON.stringify({ type: "excalidrawlib", version: 2, source: APP_ORIGIN, libraryItems }),
-    );
-  }
-  entries[MANIFEST] = strToU8(JSON.stringify(manifest, null, 2));
-
-  const zipped = zipSync(entries, { level: 6 });
-  const stamp = new Date(now).toISOString().slice(0, 10);
+    libraryItems,
+  });
   return {
-    blob: new Blob([zipped], { type: "application/zip" }),
-    fileName: `trazo-backup-${stamp}.zip`,
-    boardCount: manifestBoards.length,
+    blob: new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }),
+    fileName: backupFileName(now),
+    boardCount,
   };
 }
 
@@ -129,10 +121,10 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
   } catch (cause) {
     throw new AppError("backup/invalid-zip", { cause });
   }
-  const manifestBytes = entries[MANIFEST];
+  const manifestBytes = entries[BACKUP_MANIFEST];
   if (!manifestBytes) throw new AppError("backup/not-trazo");
   const manifest = JSON.parse(strFromU8(manifestBytes)) as BackupManifest;
-  if (manifest.format !== BACKUP_FORMAT || manifest.version !== 1) {
+  if (manifest.format !== BACKUP_FORMAT || manifest.version !== BACKUP_VERSION) {
     throw new AppError("backup/unsupported");
   }
 

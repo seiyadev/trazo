@@ -11,6 +11,7 @@ import { downloadAndMarkBackup, restoreBackupWithToast } from "@/features/settin
 import { AccountSection } from "@/features/account/AccountSection";
 import { PenSettings } from "@/features/settings/PenSettings";
 import { Section } from "@/features/settings/Section";
+import { ServerBackups } from "@/features/settings/ServerBackups";
 import {
   errorMessage,
   LANGUAGE_PREFERENCES,
@@ -215,6 +216,7 @@ function BackupSection() {
           }}
         />
       </div>
+      <ServerBackups />
     </Section>
   );
 }

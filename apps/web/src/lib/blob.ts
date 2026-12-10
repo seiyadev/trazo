@@ -38,14 +38,5 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-/** Nombre de archivo legible y seguro para el sistema de archivos, a partir del título de un tablero. */
-export function safeFileName(title: string, fallback = "board"): string {
-  const cleaned = title
-    .normalize("NFC")
-    .replace(/[\\/:*?"<>|]/g, " ")
-    .replace(/\p{Cc}/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
-  return cleaned || fallback;
-}
+/** Vive en @trazo/shared: los respaldos del servidor nombran los archivos igual. */
+export { safeFileName } from "@trazo/shared";

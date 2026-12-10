@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import { TRASH_RETENTION_DAYS } from "@trazo/shared";
 import type { Env } from "../config/env.js";
 import { ENV } from "../config/tokens.js";
+import { BackupsService } from "../backups/backups.service.js";
 import { FilesService } from "../files/files.service.js";
 import { SyncService } from "./sync.service.js";
 
@@ -10,7 +11,7 @@ const DAY_MS = 24 * HOUR_MS;
 
 /**
  * Trabajos periódicos del servidor: papelera vencida (con hora del servidor, no del cliente)
- * y GC de imágenes. Una sola instancia de la API (docs/backend.md): no hace falta coordinarlos.
+ * GC de imágenes y respaldos semanales por usuario. Una sola instancia de la API (docs/backend.md): no hace falta coordinarlos.
  */
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
@@ -21,6 +22,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     @Inject(ENV) private readonly env: Env,
     private readonly sync: SyncService,
     private readonly files: FilesService,
+    private readonly backups: BackupsService,
   ) {}
 
   onModuleInit(): void {
@@ -38,7 +40,8 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     try {
       const expired = await this.sync.expireTrash(now, TRASH_RETENTION_DAYS * DAY_MS);
       const collected = await this.files.collectGarbage(now);
-      if (expired || collected) this.logger.log({ expired, collected }, "maintenance");
+      const backedUp = await this.backups.runDue(now);
+      if (expired || collected || backedUp) this.logger.log({ expired, collected, backedUp }, "maintenance");
     } catch (error) {
       this.logger.error(error, "maintenance failed");
     }

@@ -298,6 +298,22 @@ export const esMX = {
     row: { signedOut: "Sin cuenta", unreachable: "Sin conexión", checking: "Cuenta" },
   },
 
+  serverBackups: {
+    title: "Copias en el servidor",
+    detail:
+      "Cada semana el servidor guarda una copia de lo sincronizado y conserva las últimas 8. Se restaura con “Restaurar respaldo”.",
+    loading: "Cargando copias…",
+    empty: "Aún no hay copias en el servidor.",
+    loadFailed: "No se pudieron cargar las copias del servidor",
+    summary: (count: number, size: string) => `${plural(count, { one: "# tablero", other: "# tableros" })} · ${size}`,
+    download: "Descargar",
+    downloadLabel: (date: string) => `Descargar la copia del ${date}`,
+    createNow: "Hacer copia ahora",
+    creating: "Haciendo copia…",
+    created: "Copia guardada en el servidor",
+    createFailed: "No se pudo hacer la copia",
+  },
+
   sync: {
     title: "Sincronización",
     status: {
