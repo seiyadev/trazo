@@ -14,6 +14,17 @@ export interface SyncRunResult {
 }
 
 /**
+ * Último push antes de ocultarse o cerrar: solo subir (sin pull ni imágenes). Un servidor con otro
+ * epoch se deja para la siguiente pasada completa.
+ */
+export async function pushBeforeHide(transport: SyncTransport): Promise<void> {
+  const sync = await getSyncMeta();
+  if (!sync) return;
+  const serverEpoch = await pushPending(transport, sync.epoch, { final: true });
+  if (serverEpoch && (!sync.epoch || serverEpoch === sync.epoch)) await updateSyncMeta({ lastPushAt: Date.now() });
+}
+
+/**
  * Una pasada completa: subir lo pendiente, bajar lo nuevo, mover imágenes y limpiar. El push
  * va primero: un borrado local pendiente se sube antes de que un pull pueda revivirlo.
  */

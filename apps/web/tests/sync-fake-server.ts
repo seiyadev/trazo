@@ -17,7 +17,7 @@ import {
 } from "@trazo/shared";
 
 import { AppError } from "@/lib/errors";
-import type { SyncTransport } from "@/lib/sync/transport";
+import type { PushOptions, SyncTransport } from "@/lib/sync/transport";
 
 interface Row<T> {
   value: T;
@@ -39,15 +39,18 @@ export class FakeSyncServer implements SyncTransport {
   library = new Map<string, Row<SyncLibraryItem>>();
   files = new Map<string, { mimeType: string; data: ArrayBuffer }>();
   pushes: PushRequest[] = [];
+  /** `keepalive` de cada push, en el mismo orden que `pushes`. */
+  keepalive: boolean[] = [];
   offline = false;
 
   private check() {
     if (this.offline) throw new AppError("network/offline");
   }
 
-  async push(body: PushRequest): Promise<PushResponse> {
+  async push(body: PushRequest, options?: PushOptions): Promise<PushResponse> {
     this.check();
     this.pushes.push(structuredClone(body));
+    this.keepalive.push(options?.keepalive ?? false);
     const rev = ++this.rev;
     for (const folder of body.folders) {
       const current = this.folders.get(folder.id)?.value;

@@ -16,7 +16,8 @@ import { db } from "@/lib/db/schema";
 import { createTag } from "@/lib/db/tags";
 import type { LibraryItems } from "@/lib/excalidraw/types";
 import { subscribe, type SyncMessage } from "@/lib/sync/channel";
-import { runSync } from "@/lib/sync/engine";
+import { pushBeforeHide, runSync } from "@/lib/sync/engine";
+import { KEEPALIVE_MAX_BYTES } from "@/lib/sync/push";
 import { applyPullPage } from "@/lib/sync/pull";
 import { prepareSync, pruneTombstones, resetSyncState, TOMBSTONE_RETENTION_MS, wipeLocalData } from "@/lib/sync/state";
 
@@ -300,6 +301,38 @@ describe("sync engine", () => {
     await runSync(fresh);
     expect(fresh.boards.get(board.id)?.value.title).toBe("Sobrevive");
     expect((await getMeta("sync"))?.epoch).toBe("epoch-2");
+  });
+
+  it("pushes before hiding with keepalive when the batch fits", async () => {
+    await signIn();
+    const board = await createBoard({ title: "Antes de cerrar" });
+    await runSync(server);
+    await save(board.id, [textEl("último trazo", { index: "a0" })]);
+
+    await pushBeforeHide(server);
+    expect(server.keepalive.at(-1)).toBe(true);
+    expect(server.pushes.at(-1)!.scenes[0]!.elements.map((element) => element.text)).toEqual(["último trazo"]);
+    expect(await db.outbox.count()).toBe(0);
+    // Solo sube: no hay pull ni otra pasada.
+    expect(server.pushes).toHaveLength(2);
+  });
+
+  it("sends a batch too big for keepalive as a normal request", async () => {
+    await signIn();
+    const board = await createBoard();
+    await runSync(server);
+    await save(board.id, [textEl("x".repeat(KEEPALIVE_MAX_BYTES), { index: "a0" })]);
+
+    await pushBeforeHide(server);
+    expect(server.keepalive.at(-1)).toBe(false);
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("regular passes never use keepalive", async () => {
+    await signIn();
+    await createBoard();
+    await runSync(server);
+    expect(server.keepalive.every((keepalive) => !keepalive)).toBe(true);
   });
 
   it("keeps working offline and catches up later", async () => {

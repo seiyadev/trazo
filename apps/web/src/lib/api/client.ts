@@ -25,6 +25,8 @@ export interface ApiRequest<S extends z.ZodType> {
   notFound?: AppErrorCode;
   /** Cabeceras propias (p. ej. el token de una sala). */
   headers?: Record<string, string>;
+  /** La petición sigue aunque la página se cierre (cuerpo de 64 KiB como mucho). */
+  keepalive?: boolean;
 }
 
 /**
@@ -41,12 +43,13 @@ export async function apiFetch<S extends z.ZodType>(path: string, request: ApiRe
   return parsed.data;
 }
 
-async function send(path: string, { method = "GET", body, signal, headers }: ApiRequest<z.ZodType>): Promise<Response> {
+async function send(path: string, { method = "GET", body, signal, headers, keepalive }: ApiRequest<z.ZodType>): Promise<Response> {
   return sendRaw(path, {
     method,
     headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
+    keepalive,
   });
 }
 

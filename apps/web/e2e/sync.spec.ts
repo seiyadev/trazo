@@ -1,10 +1,21 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { newTestUserKey, signInForTest } from "./auth.ts";
-import { backToDashboard, card, createBoardFromDashboard, drawRectangle, readScene, waitForEditor, waitForSaved } from "./helpers.ts";
+import {
+  backToDashboard,
+  card,
+  createBoardFromDashboard,
+  drawRectangle,
+  pullNow,
+  readScene,
+  SYNC_TIMEOUT,
+  waitForEditor,
+  waitForPushed,
+  waitForSaved,
+} from "./helpers.ts";
 
 const IMAGE_FIXTURE = new URL("./fixtures/photo.excalidraw", import.meta.url).pathname;
-const SYNC_TIMEOUT = 20_000;
+const SLOW_PULL_MS = 1500;
 
 /** Dos "dispositivos": contextos separados (cada uno con su IndexedDB) con la misma cuenta. */
 async function twoDevices(browser: Browser): Promise<[Page, Page]> {
@@ -23,31 +34,13 @@ async function twoDevices(browser: Browser): Promise<[Page, Page]> {
   return pages as [Page, Page];
 }
 
-async function outboxSize(page: Page): Promise<number> {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("trazo");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const count = await new Promise<number>((resolve, reject) => {
-      const request = db.transaction("outbox").objectStore("outbox").count();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    db.close();
-    return count;
+/** Simula que la pestaña pasa a segundo plano (cambiar de app en el iPad, cerrar la tapa). */
+async function hidePage(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
   });
-}
-
-/** Espera a que lo local haya subido (el push sale ~2 s después del último cambio). */
-async function waitForPushed(page: Page) {
-  await expect.poll(() => outboxSize(page), { timeout: SYNC_TIMEOUT }).toBe(0);
-}
-
-/** Pide una pasada como lo haría la app al recuperar la conexión. */
-async function pullNow(page: Page) {
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
 }
 
 test.describe("device sync", () => {
@@ -136,6 +129,30 @@ test.describe("device sync", () => {
     await expect(card(b, "photo")).toBeHidden({ timeout: SYNC_TIMEOUT });
     await b.getByRole("link", { name: /Papelera/ }).first().click();
     await expect(card(b, "photo")).toBeVisible();
+  });
+
+  test("a stroke drawn right before the tab hides still reaches the other device", async ({ browser }) => {
+    const [a, b] = await twoDevices(browser);
+    const boardId = await createBoardFromDashboard(a);
+    await waitForPushed(a);
+
+    // Una pasada sigue en curso (pull lento) y la pestaña se oculta antes del autoguardado
+    // (300 ms): el último push espera a los dos en vez de perder el trazo.
+    await a.route("**/api/sync/pull*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_PULL_MS));
+      await route.continue();
+    });
+    await pullNow(a);
+    await drawRectangle(a);
+    await hidePage(a);
+    await waitForPushed(a);
+    expect((await readScene(a, boardId))?.elements).toBe(1);
+
+    await pullNow(b);
+    await expect(b.getByTestId("board-card")).toHaveCount(1, { timeout: SYNC_TIMEOUT });
+    await b.goto(`/b/${boardId}`);
+    await waitForEditor(b);
+    await expect.poll(async () => (await readScene(b, boardId))?.elements, { timeout: SYNC_TIMEOUT }).toBe(1);
   });
 
   test("a board created on one device opens on the other after a reload", async ({ browser }) => {

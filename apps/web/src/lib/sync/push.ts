@@ -24,6 +24,11 @@ import type { SyncTransport } from "@/lib/sync/transport";
 
 /** Margen bajo el tope del servidor (el cuerpo lleva más que los elementos). */
 const BATCH_BYTES = Math.floor(PUSH_MAX_BYTES * 0.8);
+/**
+ * Lo que cabe en un fetch `keepalive` (los navegadores limitan a 64 KiB lo pendiente por página),
+ * con margen para las cabeceras.
+ */
+export const KEEPALIVE_MAX_BYTES = 60 * 1024;
 const encoder = new TextEncoder();
 const sizeOf = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength;
 
@@ -201,11 +206,16 @@ export async function acknowledgePush(batch: PushBatch, response: PushResponse):
   return changedBoards;
 }
 
-/** Sube todo lo pendiente. Devuelve el epoch que informó el servidor (o null si no hubo push). */
-export async function pushPending(transport: SyncTransport, epoch: string | null): Promise<string | null> {
+/**
+ * Sube todo lo pendiente. Devuelve el epoch que informó el servidor (o null si no hubo push).
+ * `final`: la página se oculta o se cierra; los lotes pequeños van con `keepalive` para llegar
+ * aunque la página muera antes de la respuesta (el outbox queda y el siguiente push lo repite).
+ */
+export async function pushPending(transport: SyncTransport, epoch: string | null, { final = false } = {}): Promise<string | null> {
   let serverEpoch: string | null = null;
   for (const batch of await buildPushBatches()) {
-    const response = await transport.push({ epoch, ...batch.body });
+    const body = { epoch, ...batch.body };
+    const response = await transport.push(body, { keepalive: final && sizeOf(body) <= KEEPALIVE_MAX_BYTES });
     serverEpoch = response.epoch;
     // Un epoch distinto es un servidor restaurado: lo resuelve el motor con una resincronización.
     if (epoch && response.epoch !== epoch) return response.epoch;

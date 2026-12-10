@@ -13,9 +13,14 @@ import {
 import { apiFetch, errorCodeFor } from "@/lib/api/client";
 import { AppError } from "@/lib/errors";
 
+export interface PushOptions {
+  /** Sobrevive al cierre de la página (el último push antes de ocultarse). */
+  keepalive?: boolean;
+}
+
 /** Lo que el motor necesita de la red: inyectable para probarlo sin servidor. */
 export interface SyncTransport {
-  push(body: PushRequest): Promise<PushResponse>;
+  push(body: PushRequest, options?: PushOptions): Promise<PushResponse>;
   pull(query: { epoch: string | null; since: number }): Promise<PullResponse>;
   requestUpload(request: FileUploadRequest): Promise<FileUploadResponse>;
   putObject(url: string, headers: Record<string, string>, data: ArrayBuffer): Promise<void>;
@@ -35,7 +40,8 @@ async function networkFetch(input: string, init: RequestInit): Promise<Response>
 }
 
 export const apiTransport: SyncTransport = {
-  push: (body) => apiFetch("/sync/push", { method: "POST", body, schema: pushResponseSchema }),
+  push: (body, options) =>
+    apiFetch("/sync/push", { method: "POST", body, schema: pushResponseSchema, keepalive: options?.keepalive }),
   pull: ({ epoch, since }) => {
     const query = new URLSearchParams({ since: String(since) });
     if (epoch) query.set("epoch", epoch);

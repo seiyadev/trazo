@@ -162,3 +162,33 @@ export async function readElements(page: Page, boardId: string): Promise<StoredE
 export async function openMainMenu(page: Page) {
   await page.getByTestId("main-menu-trigger").click();
 }
+
+/** Lo que tarda como mucho una ronda de sync entre dos dispositivos en las pruebas. */
+export const SYNC_TIMEOUT = 20_000;
+
+export async function outboxSize(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("trazo");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = db.transaction("outbox").objectStore("outbox").count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return count;
+  });
+}
+
+/** Espera a que lo local haya subido (el push sale ~2 s después del último cambio). */
+export async function waitForPushed(page: Page) {
+  await expect.poll(() => outboxSize(page), { timeout: SYNC_TIMEOUT }).toBe(0);
+}
+
+/** Pide una pasada como lo haría la app al recuperar la conexión. */
+export async function pullNow(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+}

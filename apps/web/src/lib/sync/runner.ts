@@ -1,9 +1,10 @@
 import { liveQuery, type Subscription } from "dexie";
 
+import { flushBeforeClose } from "@/lib/db/close-guard";
 import { db } from "@/lib/db/schema";
 import { isAppError } from "@/lib/errors";
 import { publish, subscribe, type SyncMessage } from "@/lib/sync/channel";
-import { runSync } from "@/lib/sync/engine";
+import { pushBeforeHide, runSync } from "@/lib/sync/engine";
 import { openPokeChannel } from "@/lib/sync/poke";
 import { setSyncStatus, type SyncStatus, useSyncStatus } from "@/lib/sync/sync-store";
 import type { SyncTransport } from "@/lib/sync/transport";
@@ -14,11 +15,15 @@ export const PUSH_DELAY_MS = 2000;
 /** Pull periódico mientras la pestaña está visible. */
 export const PULL_INTERVAL_MS = 30_000;
 const RETRY_BASE_MS = 5000;
+/** Cuánto se espera al autoguardado del editor antes del último push (iPadOS congela pronto). */
+const LAST_PUSH_FLUSH_TIMEOUT_MS = 1000;
 const RETRY_MAX_MS = 60_000;
 
 export interface RunnerHooks {
   /** La sesión venció: la cuenta se vuelve a consultar (y el sync se detiene si no hay sesión). */
   onUnauthorized?: () => void;
+  /** Abre el canal de avisos del servidor (inyectable para probar sin socket). */
+  openPokes?: (onPoke: () => void) => () => void;
 }
 
 const supportsLocks = () => typeof navigator !== "undefined" && "locks" in navigator;
@@ -31,8 +36,10 @@ export class SyncRunner {
   private leading = false;
   private releaseLeader: (() => void) | null = null;
   private lockRequest: AbortController | null = null;
-  private running = false;
+  /** La pasada en curso: el último push la espera para no leer el outbox a medias. */
+  private inFlight: Promise<void> | null = null;
   private again = false;
+  private finalizing = false;
   private firstRun = true;
   private failures = 0;
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,6 +61,7 @@ export class SyncRunner {
   start(): void {
     this.unsubscribe = subscribe(this.onMessage);
     document.addEventListener("visibilitychange", this.onVisibility);
+    window.addEventListener("pagehide", this.onPageHide);
     window.addEventListener("online", this.onOnline);
     if (document.visibilityState === "visible") this.requestLeadership();
   }
@@ -62,6 +70,7 @@ export class SyncRunner {
     this.stopped = true;
     this.unsubscribe?.();
     document.removeEventListener("visibilitychange", this.onVisibility);
+    window.removeEventListener("pagehide", this.onPageHide);
     window.removeEventListener("online", this.onOnline);
     this.resign();
     setSyncStatus({ phase: "off", error: null });
@@ -108,7 +117,7 @@ export class SyncRunner {
       },
       error: (error: unknown) => console.warn("[trazo] outbox watch failed", error),
     });
-    this.closePokes = openPokeChannel(() => void this.run());
+    this.closePokes = (this.hooks.openPokes ?? openPokeChannel)(() => void this.run());
     void this.run();
   }
 
@@ -135,13 +144,21 @@ export class SyncRunner {
     }, PUSH_DELAY_MS);
   }
 
-  private async run(): Promise<void> {
-    if (!this.leading) return;
-    if (this.running) {
+  private run(): Promise<void> {
+    if (!this.leading) return Promise.resolve();
+    if (this.inFlight) {
       this.again = true;
-      return;
+      return this.inFlight;
     }
-    this.running = true;
+    const pass = this.passes().finally(() => {
+      if (this.inFlight === pass) this.inFlight = null;
+    });
+    this.inFlight = pass;
+    return pass;
+  }
+
+  /** Pasadas seguidas mientras alguien pidió otra; los fallos programan un reintento. */
+  private async passes(): Promise<void> {
     try {
       do {
         this.again = false;
@@ -153,8 +170,26 @@ export class SyncRunner {
       } while (this.again && this.leading);
     } catch (error) {
       this.handleFailure(error);
+    }
+  }
+
+  /**
+   * Al ocultarse o cerrarse la pestaña líder: primero el autoguardado pendiente del editor, luego
+   * la pasada en curso, y al final un push con `keepalive` de lo que quede. Después suelta el lock.
+   */
+  private async lastPush(): Promise<void> {
+    if (this.finalizing) return;
+    this.finalizing = true;
+    try {
+      await flushBeforeClose(LAST_PUSH_FLUSH_TIMEOUT_MS);
+      await this.inFlight;
+      if (this.leading) await pushBeforeHide(this.transport);
+    } catch (error) {
+      // Sin red o sin servidor: el outbox se queda para la próxima visita.
+      if (!isAppError(error)) console.error("[trazo] last push failed", error);
     } finally {
-      this.running = false;
+      this.finalizing = false;
+      if (document.visibilityState === "hidden") this.resign();
     }
   }
 
@@ -200,9 +235,12 @@ export class SyncRunner {
       return;
     }
     // Último push antes de soltar el lock: en iPadOS una pestaña oculta congela sus timers.
-    void this.run().finally(() => {
-      if (document.visibilityState === "hidden") this.resign();
-    });
+    void this.lastPush();
+  };
+
+  /** Cierre o navegación fuera: algunos navegadores no avisan antes con `visibilitychange`. */
+  private onPageHide = () => {
+    if (this.leading) void this.lastPush();
   };
 
   private onOnline = () => {
