@@ -14,7 +14,7 @@ pnpm workspace. Paths in **Map**, **Hard rules** and `DESIGN.md` are relative to
 | `apps/api` | NestJS 12 API (`@trazo/api`, ESM), served under `/api` |
 | `packages/shared` | `@trazo/shared`: zod schemas and pure logic shared by web and API (sync merge and DTOs, backup zip format). The `source` export condition points at `src/` (Vite, Vitest, typecheck); Node runs `dist/` (`pnpm --filter @trazo/shared build`) |
 | `compose.yml` / `compose.local.yml` | Production stack (`web`, `api`, `postgres`) / local override (ports on `127.0.0.1`, RustFS as S3 in place of R2, `s3-init` buckets + CORS) |
-| `infra/` | `s3-init.sh` (local buckets + CORS) and `db-backup/` (daily `pg_dump` to S3, keep 14; `db-backup once` / `restore-check`) |
+| `infra/` | `s3-init.sh` (local buckets + CORS) and `db-backup/` (daily `pg_dump` to S3, keep 14; `db-backup once` / `restore-check` / `health`: healthy while the last dump is at most a day old, plus an hour) |
 
 ## Commands
 

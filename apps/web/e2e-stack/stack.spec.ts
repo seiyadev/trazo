@@ -149,6 +149,21 @@ test("the database dump lands in S3 and restores into an empty database", () => 
   expect(Number(restored?.[1])).toBeGreaterThanOrEqual(10);
 });
 
+/** Servicios del stack sin estado `healthy` (sin healthcheck cuenta como no sano). */
+function unhealthyServices(): string[] {
+  const output = compose(["ps", "--format", "json"]).trim();
+  // Compose escribe un objeto por línea (versiones recientes) o un arreglo (antiguas).
+  const containers: { Service: string; Health: string }[] = output.startsWith("[")
+    ? JSON.parse(output)
+    : output.split("\n").map((line) => JSON.parse(line));
+  return containers.filter((c) => c.Health !== "healthy").map((c) => `${c.Service}: ${c.Health || "sin healthcheck"}`);
+}
+
+test("every running service reports healthy (Coolify reads it)", async () => {
+  // db-backup se declara sano cuando su primer volcado llega a S3.
+  await expect.poll(unhealthyServices, { timeout: 60_000 }).toEqual([]);
+});
+
 test("a second API instance refuses to start while the first one runs", () => {
   // Otro proceso en el contenedor de la API: misma imagen, misma configuración y misma base,
   // sin esperar los 30 s de un reinicio. El candado se toma antes de escuchar en el puerto.

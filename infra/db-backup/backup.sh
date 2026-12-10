@@ -2,7 +2,7 @@
 # Volcado de Postgres (pg_dump | gzip) al bucket de respaldos de la base, conservando los
 # últimos DB_BACKUP_KEEP. Corre al arrancar y luego cada DB_BACKUP_INTERVAL_SECONDS; si falla
 # (p. ej. el bucket aún no existe), reintenta antes. `db-backup once` hace uno y termina;
-# `db-backup restore-check` prueba restaurar el último.
+# `db-backup restore-check` prueba restaurar el último; `db-backup health` es el healthcheck.
 set -eu
 
 : "${S3_ENDPOINT:?Falta S3_ENDPOINT}"
@@ -11,6 +11,10 @@ KEEP="${DB_BACKUP_KEEP:-14}"
 INTERVAL="${DB_BACKUP_INTERVAL_SECONDS:-86400}"
 RETRY="${DB_BACKUP_RETRY_SECONDS:-300}"
 PREFIX="postgres/"
+# Marca del último volcado que llegó al bucket: el healthcheck mira su antigüedad.
+LAST_OK=/tmp/db-backup-last-ok
+# Margen sobre el intervalo antes de declararse enfermo: deja pasar algunos reintentos.
+HEALTH_GRACE_SECONDS=3600
 
 s3() { aws --endpoint-url "$S3_ENDPOINT" "$@"; }
 
@@ -29,7 +33,15 @@ backup_once() {
     while read -r old; do
       s3 s3 rm --only-show-errors "s3://$S3_BUCKET/$PREFIX$old" || return 1
     done
+  touch "$LAST_OK"
   echo "db-backup: $name"
+}
+
+# Sano si el último volcado subido no tiene más de un intervalo (más el margen).
+healthy() {
+  [ -f "$LAST_OK" ] || return 1
+  age=$(($(date +%s) - $(stat -c %Y "$LAST_OK")))
+  [ "$age" -le "$((INTERVAL + HEALTH_GRACE_SECONDS))" ]
 }
 
 # Simulacro de restauración: baja el volcado más reciente, lo carga en una base temporal y
@@ -54,6 +66,10 @@ case "${1:-}" in
     ;;
   restore-check)
     restore_check
+    exit $?
+    ;;
+  health)
+    healthy
     exit $?
     ;;
 esac

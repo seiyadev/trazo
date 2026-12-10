@@ -19,3 +19,6 @@ RUN pnpm --filter @trazo/web build
 FROM caddy:2-alpine
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /repo/apps/web/dist /srv
+# Solo Caddy y la app: la API tiene su propio healthcheck.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=2s --retries=3 \
+  CMD ["wget", "-q", "--spider", "http://127.0.0.1/"]
