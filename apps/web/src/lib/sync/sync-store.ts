@@ -6,11 +6,12 @@ import type { AppErrorCode } from "@/lib/errors";
  * - `off`: sin cuenta (o sync detenido).
  * - `idle`: sincronizado.
  * - `syncing`: pasada en curso.
- * - `offline`: sin red o sin servidor; reintenta solo.
- * - `error`: el servidor rechazó algo; reintenta con espera creciente.
+ * - `offline`: el navegador no tiene red; reintenta solo.
+ * - `unreachable`: hay red pero el servidor no responde; reintenta solo.
+ * - `error`: el servidor o el almacenamiento rechazó algo; reintenta con espera creciente.
  * - `blocked`: este dispositivo sincronizaba con otra cuenta; decide el usuario.
  */
-export type SyncPhase = "off" | "idle" | "syncing" | "offline" | "error" | "blocked";
+export type SyncPhase = "off" | "idle" | "syncing" | "offline" | "unreachable" | "error" | "blocked";
 
 export interface SyncStatus {
   phase: SyncPhase;

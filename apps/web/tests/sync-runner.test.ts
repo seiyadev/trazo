@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createBoard } from "@/lib/db/boards";
+import { createBoard, createBoardFromScene } from "@/lib/db/boards";
 import { registerFlushBeforeClose } from "@/lib/db/close-guard";
 import { saveBoardScene } from "@/lib/db/scenes";
 import { db } from "@/lib/db/schema";
-import { SyncRunner } from "@/lib/sync/runner";
+import { phaseForError, SyncRunner } from "@/lib/sync/runner";
 import { prepareSync } from "@/lib/sync/state";
+import { useSyncStatus } from "@/lib/sync/sync-store";
 
-import { resetDb, textEl } from "./helpers";
+import { fileRecord, imageEl, resetDb, textEl } from "./helpers";
 import { FakeSyncServer } from "./sync-fake-server";
 
 /** Documento mínimo de Node: solo la visibilidad y sus eventos. */
@@ -99,4 +100,27 @@ describe("sync runner", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(server.pushes.length).toBe(pushesBefore + 1);
   });
+
+  it("shows a rejected image as a sync error, not as offline", async () => {
+    await createBoardFromScene({
+      title: "Con foto",
+      elements: [imageEl("img-1")],
+      appState: {},
+      files: [fileRecord("img-1")],
+      sceneHash: 1,
+    });
+    server.failPuts.set("img-1", "storage/upload-failed");
+    runner.start();
+    await vi.waitFor(() => expect(useSyncStatus.getState()).toMatchObject({ phase: "error", error: "storage/upload-failed" }));
+  });
 });
+
+describe("phaseForError", () => {
+  it("waits quietly without network or server and reports anything else", () => {
+    expect(phaseForError("network/offline")).toBe("offline");
+    expect(phaseForError("server/unavailable")).toBe("unreachable");
+    expect(phaseForError("storage/upload-failed")).toBe("error");
+    expect(phaseForError("server/rejected")).toBe("error");
+  });
+});
+

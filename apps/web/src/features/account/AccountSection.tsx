@@ -16,12 +16,13 @@ import {
 } from "@/features/account/account-actions";
 import { refreshAccount, useAccount } from "@/features/account/account-store";
 import { AccountAvatar } from "@/features/account/AccountAvatar";
+import { syncDetail } from "@/features/account/sync-detail";
 import { SyncStatusLabel } from "@/features/account/SyncStatusLabel";
 import { syncNow } from "@/features/account/use-device-sync";
 import { Section } from "@/features/settings/Section";
 import { errorMessage, useLocale, useT } from "@/i18n";
 import { isAppError } from "@/lib/errors";
-import { formatDate, formatRelative } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { useSyncStatus } from "@/lib/sync/sync-store";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
@@ -184,17 +185,14 @@ function SignedIn() {
 function SyncPanel() {
   const t = useT();
   const locale = useLocale();
-  const { phase, lastSyncedAt } = useSyncStatus();
+  const status = useSyncStatus();
+  const { phase } = status;
   return (
     <div className="grid gap-2">
       <h4 className="text-body-sm font-medium text-fg-default">{t.sync.title}</h4>
       <SyncStatusLabel className="text-body-sm text-fg-default" />
-      <p className="text-body-sm text-fg-muted">
-        {phase === "offline"
-          ? t.sync.offlineDetail
-          : lastSyncedAt
-            ? t.sync.lastSynced(formatRelative(lastSyncedAt, locale))
-            : t.sync.never}
+      <p className="text-body-sm text-fg-muted" data-testid="sync-detail">
+        {syncDetail(status, t, locale)}
       </p>
       <div>
         <Button

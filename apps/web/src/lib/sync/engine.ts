@@ -66,10 +66,12 @@ export async function runSync(transport: SyncTransport, { scanAllFiles = false }
     if (!reset) break;
   }
 
-  await uploadPendingFiles(transport);
+  const uploads = await uploadPendingFiles(transport);
   await downloadMissingFiles(transport, scanAllFiles ? undefined : touched);
   await processPendingPurges(await openBoardIds());
   await pruneTombstones();
+  // Una imagen que no subió no deshace lo demás, pero la pasada no cuenta como completa.
+  if (uploads.failure) throw uploads.failure;
   result.changedBoards = touched.size;
   return result;
 }

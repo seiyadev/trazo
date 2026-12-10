@@ -17,6 +17,7 @@ import { createTag } from "@/lib/db/tags";
 import type { LibraryItems } from "@/lib/excalidraw/types";
 import { subscribe, type SyncMessage } from "@/lib/sync/channel";
 import { pushBeforeHide, runSync } from "@/lib/sync/engine";
+import { outboxKey } from "@/lib/sync/local-writes";
 import { KEEPALIVE_MAX_BYTES } from "@/lib/sync/push";
 import { applyPullPage } from "@/lib/sync/pull";
 import { prepareSync, pruneTombstones, resetSyncState, TOMBSTONE_RETENTION_MS, wipeLocalData } from "@/lib/sync/state";
@@ -42,6 +43,8 @@ function remoteBoard(id: string, overrides: Partial<SyncBoard> = {}): SyncBoard 
     ...overrides,
   };
 }
+
+const pendingFileKeys = () => db.outbox.where("key").startsWith(outboxKey("file", "")).primaryKeys();
 
 const sceneElements = async (boardId: string) => (await db.scenes.get(boardId))?.elements ?? [];
 
@@ -290,6 +293,51 @@ describe("sync engine", () => {
     await server.remotePush({ boards: [remoteBoard(board.id)], scenes: [{ boardId: board.id, elements: [imageEl("img-2") as never] }] });
     await runSync(server);
     expect(new TextDecoder().decode((await db.files.get("img-2"))!.data)).toBe("remote");
+  });
+
+  it("keeps syncing when one image is rejected and retries it on the next pass", async () => {
+    await signIn();
+    await createBoardFromScene({
+      title: "Fotos",
+      elements: [imageEl("img-ok"), imageEl("img-bad")],
+      appState: {},
+      files: [fileRecord("img-ok"), fileRecord("img-bad")],
+      sceneHash: 1,
+    });
+    server.files.set("img-remote", { mimeType: "image/png", data: new TextEncoder().encode("remote").buffer });
+    await server.remotePush({
+      boards: [remoteBoard("remote-1")],
+      scenes: [{ boardId: "remote-1", elements: [imageEl("img-remote") as never] }],
+    });
+    server.failPuts.set("img-bad", "storage/upload-failed");
+
+    await expect(runSync(server)).rejects.toMatchObject({ code: "storage/upload-failed" });
+    expect(server.files.has("img-ok")).toBe(true);
+    expect(server.files.has("img-bad")).toBe(false);
+    // La descarga ocurre en la misma pasada aunque una subida haya fallado.
+    expect(await db.files.get("img-remote")).toBeDefined();
+    expect(await pendingFileKeys()).toEqual([outboxKey("file", "img-bad")]);
+
+    server.failPuts.clear();
+    await runSync(server);
+    expect(server.files.has("img-bad")).toBe(true);
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("stops the pass at once when the server is unavailable during an image upload", async () => {
+    await signIn();
+    await createBoardFromScene({
+      title: "Foto",
+      elements: [imageEl("img-1"), imageEl("img-2")],
+      appState: {},
+      files: [fileRecord("img-1"), fileRecord("img-2")],
+      sceneHash: 1,
+    });
+    server.failPuts.set("img-1", "server/unavailable");
+    server.failPuts.set("img-2", "server/unavailable");
+
+    await expect(runSync(server)).rejects.toMatchObject({ code: "server/unavailable" });
+    expect((await pendingFileKeys()).sort()).toEqual([outboxKey("file", "img-1"), outboxKey("file", "img-2")].sort());
   });
 
   it("does a full resync when the server epoch changes", async () => {

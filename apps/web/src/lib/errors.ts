@@ -14,6 +14,7 @@ export const APP_ERROR_CODES = [
   "network/offline",
   "server/unavailable",
   "server/rejected",
+  "storage/upload-failed",
   "auth/required",
   "auth/forbidden",
   "auth/not-allowed",

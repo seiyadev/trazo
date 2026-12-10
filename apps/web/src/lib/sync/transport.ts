@@ -11,6 +11,7 @@ import {
 } from "@trazo/shared";
 
 import { apiFetch, errorCodeFor } from "@/lib/api/client";
+import { putSignedObject } from "@/lib/api/signed-upload";
 import { AppError } from "@/lib/errors";
 
 export interface PushOptions {
@@ -49,11 +50,7 @@ export const apiTransport: SyncTransport = {
   },
   requestUpload: (request) =>
     apiFetch("/files/upload-url", { method: "POST", body: request, schema: fileUploadResponseSchema }),
-  async putObject(url, headers, data) {
-    // URL firmada (S3/R2 u otro origen): sin cookies.
-    const response = await networkFetch(url, { method: "PUT", headers, body: data, credentials: "omit" });
-    if (!response.ok) throw new AppError("server/rejected");
-  },
+  putObject: (url, headers, data) => putSignedObject(url, { method: "PUT", headers, body: data, credentials: "omit" }),
   async commitFile(id) {
     await apiFetch(`/files/${encodeURIComponent(id)}/commit`, { method: "POST", schema: fileCommitResponseSchema });
   },

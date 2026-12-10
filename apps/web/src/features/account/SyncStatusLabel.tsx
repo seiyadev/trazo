@@ -1,4 +1,4 @@
-import { CirclePause, CloudCheck, CloudOff, RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
+import { CirclePause, CloudCheck, CloudOff, RefreshCw, ServerOff, TriangleAlert, WifiOff } from "lucide-react";
 
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -9,6 +9,7 @@ const PHASE_ICON: Record<SyncPhase, typeof CloudCheck> = {
   idle: CloudCheck,
   syncing: RefreshCw,
   offline: WifiOff,
+  unreachable: ServerOff,
   error: TriangleAlert,
   blocked: CirclePause,
 };

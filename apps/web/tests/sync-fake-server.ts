@@ -16,7 +16,7 @@ import {
   type SyncTag,
 } from "@trazo/shared";
 
-import { AppError } from "@/lib/errors";
+import { AppError, type AppErrorCode } from "@/lib/errors";
 import type { PushOptions, SyncTransport } from "@/lib/sync/transport";
 
 interface Row<T> {
@@ -42,6 +42,8 @@ export class FakeSyncServer implements SyncTransport {
   /** `keepalive` de cada push, en el mismo orden que `pushes`. */
   keepalive: boolean[] = [];
   offline = false;
+  /** Imágenes cuyo PUT falla, con el código que lo hace fallar. */
+  failPuts = new Map<string, AppErrorCode>();
 
   private check() {
     if (this.offline) throw new AppError("network/offline");
@@ -134,7 +136,10 @@ export class FakeSyncServer implements SyncTransport {
 
   async putObject(url: string, _headers: Record<string, string>, data: ArrayBuffer) {
     this.check();
-    this.files.set(url.slice("memory://".length), { mimeType: "image/png", data });
+    const id = url.slice("memory://".length);
+    const failure = this.failPuts.get(id);
+    if (failure) throw new AppError(failure);
+    this.files.set(id, { mimeType: "image/png", data });
   }
 
   async commitFile() {

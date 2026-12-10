@@ -2,12 +2,11 @@ import { FILE_MAX_BYTES } from "@trazo/shared";
 
 import { db } from "@/lib/db/schema";
 import type { BoardId } from "@/lib/db/types";
-import { isAppError } from "@/lib/errors";
+import { type AppError, type AppErrorCode, isAppError } from "@/lib/errors";
 import { publish } from "@/lib/sync/channel";
 import { outboxKey, parseOutboxKey } from "@/lib/sync/local-writes";
 import type { SyncTransport } from "@/lib/sync/transport";
 
-/** Sube las imágenes que el servidor pidió (`missingFileIds`) o que quedaron pendientes. */
 /** Sube una imagen con la API de archivos de la cuenta; si el servidor ya la tiene, no hace nada. */
 export async function uploadFile(transport: SyncTransport, id: string, mimeType: string, data: ArrayBuffer): Promise<void> {
   const upload = await transport.requestUpload({ id, mimeType, size: data.byteLength });
@@ -16,23 +15,41 @@ export async function uploadFile(transport: SyncTransport, id: string, mimeType:
   await transport.commitFile(id);
 }
 
-export async function uploadPendingFiles(transport: SyncTransport): Promise<number> {
+/** Fallos que cortan la pasada: sin red, sin servidor o sin sesión, ninguna otra imagen subiría. */
+const PASS_STOPPING_CODES: ReadonlySet<AppErrorCode> = new Set(["network/offline", "server/unavailable", "auth/required"]);
+
+export interface PendingUploadsResult {
+  uploaded: number;
+  /** El primer fallo propio de una imagen; esas imágenes siguen en el outbox para la próxima pasada. */
+  failure: AppError | null;
+}
+
+/** Sube las imágenes que el servidor pidió (`missingFileIds`) o que quedaron pendientes. */
+export async function uploadPendingFiles(transport: SyncTransport): Promise<PendingUploadsResult> {
   const entries = await db.outbox.where("key").startsWith(outboxKey("file", "")).toArray();
-  let uploaded = 0;
+  const result: PendingUploadsResult = { uploaded: 0, failure: null };
   for (const entry of entries) {
     const { id } = parseOutboxKey(entry.key);
     const file = await db.files.get(id);
     // Sin bytes locales o más grande que el tope: no hay nada que reintentar.
     if (file && file.data.byteLength <= FILE_MAX_BYTES) {
-      await uploadFile(transport, id, file.mimeType, file.data);
-      uploaded += 1;
+      try {
+        await uploadFile(transport, id, file.mimeType, file.data);
+      } catch (error) {
+        // Una imagen rechazada no frena las demás ni el resto de la pasada.
+        if (!isAppError(error) || PASS_STOPPING_CODES.has(error.code)) throw error;
+        console.warn("[trazo] image upload failed", id, error.code);
+        result.failure ??= error;
+        continue;
+      }
+      result.uploaded += 1;
     }
     await db.transaction("rw", db.outbox, async () => {
       const current = await db.outbox.get(entry.key);
       if (current?.seq === entry.seq) await db.outbox.delete(entry.key);
     });
   }
-  return uploaded;
+  return result;
 }
 
 /**

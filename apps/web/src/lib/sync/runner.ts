@@ -2,11 +2,11 @@ import { liveQuery, type Subscription } from "dexie";
 
 import { flushBeforeClose } from "@/lib/db/close-guard";
 import { db } from "@/lib/db/schema";
-import { isAppError } from "@/lib/errors";
+import { type AppErrorCode, isAppError } from "@/lib/errors";
 import { publish, subscribe, type SyncMessage } from "@/lib/sync/channel";
 import { pushBeforeHide, runSync } from "@/lib/sync/engine";
 import { openPokeChannel } from "@/lib/sync/poke";
-import { setSyncStatus, type SyncStatus, useSyncStatus } from "@/lib/sync/sync-store";
+import { setSyncStatus, type SyncPhase, type SyncStatus, useSyncStatus } from "@/lib/sync/sync-store";
 import type { SyncTransport } from "@/lib/sync/transport";
 
 const LEADER_LOCK = "trazo:sync-leader";
@@ -24,6 +24,13 @@ export interface RunnerHooks {
   onUnauthorized?: () => void;
   /** Abre el canal de avisos del servidor (inyectable para probar sin socket). */
   openPokes?: (onPoke: () => void) => () => void;
+}
+
+/** Fase que muestra un fallo de la pasada: sin red y sin servidor se esperan sin avisar; lo demás se avisa. */
+export function phaseForError(code: AppErrorCode): SyncPhase {
+  if (code === "network/offline") return "offline";
+  if (code === "server/unavailable") return "unreachable";
+  return "error";
 }
 
 const supportsLocks = () => typeof navigator !== "undefined" && "locks" in navigator;
@@ -201,8 +208,7 @@ export class SyncRunner {
       this.hooks.onUnauthorized?.();
       return;
     }
-    const offline = code === "network/offline" || code === "server/unavailable";
-    this.setStatus({ phase: offline ? "offline" : "error", error: code });
+    this.setStatus({ phase: phaseForError(code), error: code });
     this.failures += 1;
     const delay = Math.min(RETRY_BASE_MS * 2 ** (this.failures - 1), RETRY_MAX_MS);
     if (this.retryTimer) clearTimeout(this.retryTimer);

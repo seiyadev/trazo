@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 
 import { apiFetch } from "@/lib/api/client";
+import { putSignedObject } from "@/lib/api/signed-upload";
 import { AppError, type AppErrorCode } from "@/lib/errors";
 
 export interface RoomAccess {
@@ -86,12 +87,7 @@ export async function uploadRoomFile(room: RoomAccess, id: string, blob: Blob): 
     statusErrors: GUEST_UPLOAD_ERRORS,
   });
   if (upload.exists) return;
-  const put = await fetch(upload.url, { method: "PUT", headers: upload.headers, body: blob, credentials: "omit" }).catch(
-    (cause: unknown) => {
-      throw new AppError("server/unavailable", { cause });
-    },
-  );
-  if (!put.ok) throw new AppError("server/rejected");
+  await putSignedObject(upload.url, { method: "PUT", headers: upload.headers, body: blob, credentials: "omit" });
   await apiFetch(roomPath(room, `/files/${encodeURIComponent(id)}/commit`), {
     method: "POST",
     schema: fileCommitResponseSchema,

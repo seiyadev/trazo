@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import { dismissToast, toast } from "@/components/ui/toast";
 import { refreshAccount, useAccount } from "@/features/account/account-store";
+import { syncFailedDetail } from "@/features/account/sync-detail";
 import { getMessages } from "@/i18n";
 import { SyncRunner } from "@/lib/sync/runner";
 import { getSyncMeta, prepareSync, resetSyncState, startFresh, wipeLocalData } from "@/lib/sync/state";
@@ -81,7 +82,7 @@ function useSyncErrorNotice(): void {
     if (phase === "error" && !toastId.current) {
       toastId.current = toast({
         title: t.sync.failed,
-        description: t.sync.failedDetail,
+        description: syncFailedDetail(useSyncStatus.getState(), t),
         variant: "error",
         duration: Infinity,
         persistent: true,

@@ -140,5 +140,6 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - Excalidraw compares `UIOptions.tools` by reference: keep one constant object per variant (the guest page switches between two).
 - An image's `fileId` is a hash of its bytes: the same picture added twice is one file. Image e2e use different pictures when they need two.
 - The AWS SDK signs a CRC32 of an empty body into presigned upload URLs by default; R2 then rejects the browser's bytes (RustFS doesn't check). `S3Storage` and the db-backup `aws-config` compute checksums only when an operation requires them.
+- R2 sends its error responses (400, 401, 403) without CORS headers: in the browser a rejected presigned PUT is a `TypeError`, like a network failure. `putSignedObject` (`src/lib/api/signed-upload.ts`) reports it as `storage/upload-failed` while online. To read R2's real answer (e.g. revoked keys give 401 `Unauthorized`), presign and PUT from the API container.
 - The API restarts and migrates on boot under `pnpm dev`'s watch mode, so a new Drizzle migration reaches the local Postgres as soon as it is generated.
 - better-auth is mounted with `app.all`, never `app.use`: under a mount, Express moves the path into `req.baseUrl` and better-call rebuilds the URL without the query, so the OAuth callback loses `state` ("State not found", `/?error=UNKNOWN`).
