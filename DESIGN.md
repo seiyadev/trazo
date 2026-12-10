@@ -5,7 +5,7 @@
 | **Status** | Stable (Dark) · Stable (Light) |
 | **Derived from** | seiyadev Design System v2026.04 via Rinlua (`rinlua-tasks/DESIGN.md`): same palette, type families, tokens and Radix wrappers |
 | **Implementation** | `src/styles/globals.css` (tokens) · `src/components/ui/*` (Radix wrappers) |
-| **Last updated** | 2026-11-16 |
+| **Last updated** | 2026-12-09 |
 
 This document is the single source of truth for the visual design of Trazo's own UI (dashboard, dialogs, editor chrome). The Excalidraw canvas keeps its own UI, themed with the brand violet (see **Excalidraw canvas**). The brand name is defined once, as `APP_NAME` in `src/lib/constants.ts`. Token values in `globals.css` must match the tables below; if they diverge, this document wins.
 
@@ -339,6 +339,10 @@ All primitives come from the unified `radix-ui` package and are wrapped in `src/
 
 - `fieldClass` from `input.tsx`: `border-border-control` (≥ 3:1 on every surface), focus ring `accent-bright`.
 
+### Switch
+
+`src/components/ui/switch.tsx` (from Rinlua). On coarse pointers an `after` pseudo-element extends the hit area to 44px. In settings rows, the whole row is a `<label>` of at least 44px (`min-h-11`); the switch takes its name from the title (`aria-labelledby`) and its description via `aria-describedby`.
+
 ### Dialog / Popover / Menu / Toast
 
 - Same as Rinlua: `DialogContent` (sizes, close button "Cerrar"), `DropdownMenu` and `ContextMenu` share `menu-styles.ts`, toasts via `toast({ title, description, variant, action })` with `<Toaster />` mounted once in `RootLayout`.
@@ -375,6 +379,8 @@ All primitives come from the unified `radix-ui` package and are wrapped in `src/
 - `overscroll-behavior: none`, `-webkit-touch-callout: none`, `touch-action: manipulation` on the app; the canvas sets `touch-action: none` itself.
 - Hit areas ≥ 44px; no hover-only affordances; layouts work from 320px wide.
 - One editor mounted at a time; the dashboard shows static thumbnails only.
+- **Pen mode:** the pen draws and fingers navigate (one finger pans if enabled, two fingers pinch-zoom). Fingers never draw or select on the canvas; finger double-tap and long-press do nothing there.
+- **Pen hover preview:** a circle under a hovering pen with the stroke's width and color. Its color is the user's stroke color (user data, the one inline color allowed); in dark theme it takes `excalidraw-dark-filter` to match the inverted canvas. `pointer-events: none`, `z-(--z-raised)`.
 
 ---
 
@@ -384,6 +390,6 @@ All primitives come from the unified `radix-ui` package and are wrapped in `src/
 - **Focus:** always visible via `outline-accent-bright` with a 2px offset. After a board disappears from the grid (trash, move away) focus moves to its neighbor, never to `<body>`.
 - **Hit targets:** at least 44×44px on touch (`pointer-coarse` hit areas).
 - **Structure:** one `<main>` per page; the dashboard view name is the `<h1>`; sidebar sections are `<nav>` with headings.
-- **Automated checks:** axe-core runs in the e2e suite on the dashboard (dark and light).
+- **Automated checks:** axe-core runs in the e2e suite on the dashboard (dark and light) and on the pen settings.
 - **Dialogs:** use Radix focus management (rename, folders, tags, settings, confirmations).
 - **Language:** `<html lang="es">`; all UI copy is Spanish.

@@ -1,8 +1,6 @@
 # Trazo
 
-Personal multi-board manager on top of upstream Excalidraw. Vite + React SPA, **data stays in the browser** (IndexedDB via Dexie), no server, no login. Served statically from `https://trazo.seiyadev.com` (Vercel) and installable as a PWA. iPad + Apple Pencil is a future phase; the app is built touch-first from day one.
-
-Plan of record: `~/.claude/plans/vamos-a-planear-una-federated-tarjan.md`.
+Personal multi-board manager on top of upstream Excalidraw. Vite + React SPA, **data stays in the browser** (IndexedDB via Dexie), no server, no login. Served statically from `https://trazo.seiyadev.com` (Vercel) and installable as a PWA. Touch-first, with stylus support on the web (Apple Pencil on iPad, S Pen on Android): see **Pen**.
 
 ## Commands
 
@@ -14,7 +12,13 @@ Plan of record: `~/.claude/plans/vamos-a-planear-una-federated-tarjan.md`.
 | `pnpm e2e` | Playwright on the production build: Chromium, WebKit, "iPad Pro 11" (touch). First time: `pnpm exec playwright install chromium webkit` |
 | `pnpm icons` | Regenerate PWA icons from `public/favicon.svg` |
 
-Before finishing a change: `pnpm typecheck && pnpm lint && pnpm test` (and `pnpm e2e` for UI changes).
+## Working rules
+
+- **Ask, don't guess.** Any ambiguity, bug or problem that needs supervision: stop and ask before acting.
+- **All code goes through tests.** Every change ships with tests that cover it (Vitest for logic, Playwright for UI). A change is done only when `pnpm typecheck && pnpm lint && pnpm test` pass (plus `pnpm e2e` for UI changes).
+- **Comments in Spanish:** clean, clear and concise. They explain *why*, not *what*. Identifiers stay English.
+- **No AI attribution in git.** Commits and pull requests never carry `Co-Authored-By`, `Claude-Session` or any other trailer or credit for Claude or another AI tool.
+- **Clean code:** small single-purpose functions, intention-revealing names, named constants instead of magic numbers, early returns, no dead or commented-out code, pure logic separated from React/DOM so it is testable in Node.
 
 ## Hard rules
 
@@ -25,7 +29,7 @@ Before finishing a change: `pnpm typecheck && pnpm lint && pnpm test` (and `pnpm
 5. **Images are raw bytes (`ArrayBuffer`) in `files`, never base64 inside scenes, never Blobs** (WebKit can't store Blobs in IndexedDB in Private Browsing / Playwright contexts). Scenes store only non-deleted elements plus `fileIds`.
 6. **Design:** tokens and wrappers per `DESIGN.md` (seiyadev DS). No hex in components, no `dark:` variant, no default Tailwind palette.
 7. **Touch-first:** hit areas ≥ 44px, no hover-only actions, layouts from 320px wide, no text inputs over the canvas (iPad Scribble).
-8. **UI copy is Spanish.** Code, comments and docs are English.
+8. **UI copy and code comments are Spanish.** Identifiers and docs (`AGENTS.md`, `DESIGN.md`) are English.
 
 ## Map
 
@@ -35,12 +39,28 @@ Before finishing a change: `pnpm typecheck && pnpm lint && pnpm test` (and `pnpm
 - `src/lib/excalidraw/save-controller.ts` — debounced autosave (300 ms), flush on hide/unload/route change, thumbnails.
 - `src/lib/excalidraw/board-lock.ts` — one editing tab per board (Web Locks + BroadcastChannel handoff).
 - `src/lib/excalidraw/commands.ts` — tool/pen-mode commands (future native Pencil bridge).
+- `src/lib/pen/*` — pure pen logic: viewport math, finger gestures, input policy, `PenInputController`, pen flags, hover preview geometry.
 - `src/lib/backup/*` — zip backup / restore (fflate), `.excalidraw` serialization (pure, tested in Node).
 - `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails.
-- `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock.
-- `src/features/settings/*` — theme, storage persistence, backup, about.
+- `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
+- `src/features/settings/*` — theme, pen settings, storage persistence, backup, about.
 - `src/app/UpdatePrompt.tsx` — service worker registration; updates wait for the user ("Recargar").
 - `src/components/ui/*` — Radix wrappers copied from Rinlua.
+
+## Pen
+
+There is no stylus plugin for the web: the Pointer Events API is the interface, and Excalidraw 0.18.1 already reads it (pressure, eraser button 5, barrel button 2, auto pen mode on the first pen touch). Trazo adds, in the web layer only (no patch, no fork):
+
+- **Fingers navigate in pen mode.** One finger pans (setting `oneFingerPan`), two pinch-zoom around their midpoint; fingers never draw or select, and a resting palm cannot cut a stroke.
+- **`penDetected` persists**, so pen mode turned off by hand stays off.
+- **Hover preview** of the stroke width (setting `penHoverPreview`).
+- **Settings** in Ajustes → Lápiz and in the editor menu ("Ajustes del lápiz…").
+
+**Native only (future phase):** Apple Pencil double-tap/squeeze (`UIPencilInteraction`), Pencil Pro barrel roll, the S Pen side button (Chrome reports it as a plain left button) and Air Actions. A native shell would call `commands.ts`; WKWebView is reported capped at 60 fps.
+
+**Deferred:** 240 Hz Pencil samples via `getCoalescedEvents` (#11496); measure on device first.
+
+**Data risk:** Safari evicts site data after 7 days without a visit; on iPad use the installed PWA and keep backups.
 
 ## PWA
 
@@ -52,6 +72,8 @@ Before finishing a change: `pnpm typecheck && pnpm lint && pnpm test` (and `pnpm
 
 - `resetScene()` does not clear Excalidraw's image cache: switching boards remounts `<Excalidraw key={boardId}>`.
 - In 0.18.1 the old imperative API is not nulled on unmount: guard async callbacks with a mount token.
-- `penMode`/`penDetected` are per device: stored in `meta.settings`, injected via `initialData.appState`.
+- `penMode`/`penDetected` are per device: stored in `meta.settings`, injected via `initialData.appState`. `restore()` drops `penDetected` when pen mode is off, and Excalidraw restores twice on mount: `BoardEditor` puts it back in `onChange` (`reconcilePenFlags`).
+- Pen input listens on `window` in the capture phase, before React and Excalidraw. Swallowing uses `stopImmediatePropagation` (Excalidraw adds its own window capture listener while editing text). `touchmove` is never intercepted: Excalidraw needs it to block iOS page zoom.
+- Synthetic pen events in e2e use `pointerId: 1`: Excalidraw calls `setPointerCapture`, which throws for unknown pointer ids.
 - IndexedDB cannot index booleans/null: favorites and trash use nullable timestamps; filters run in memory.
 - Excalidraw freezes around 1000+ freehand strokes (#5788): the UI warns at `FREEDRAW_WARN_THRESHOLD`.
