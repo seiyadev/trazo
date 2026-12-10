@@ -1,10 +1,11 @@
-import { ArrowLeft, PenLine, Pencil } from "lucide-react";
+import { ArrowLeft, PenLine, Pencil, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { RenameBoardDialog } from "@/features/boards/RenameBoardDialog";
 import { EditorTopBar } from "@/features/editor/EditorTopBar";
+import { PenSettingsDialog } from "@/features/editor/PenSettingsDialog";
 import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
 import { usePenInput } from "@/features/editor/use-pen-input";
 import type { EditorData } from "@/features/editor/load-editor-data";
@@ -78,6 +79,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [renameOpen, setRenameOpen] = useState(false);
+  const [penSettingsOpen, setPenSettingsOpen] = useState(false);
   const [penMode, setPenMode] = useState(data.device.penMode);
   const controllerRef = useRef<SaveController | null>(null);
   const penFlagsRef = useRef<PenFlags>(data.device);
@@ -231,6 +233,14 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
               {penMode ? "Desactivar modo lápiz" : "Activar modo lápiz"}
             </MainMenu.Item>
           )}
+          {readOnly ? null : (
+            <MainMenu.Item
+              icon={<SlidersHorizontal size={16} strokeWidth={1.75} />}
+              onSelect={() => setPenSettingsOpen(true)}
+            >
+              Ajustes del lápiz…
+            </MainMenu.Item>
+          )}
           <MainMenu.DefaultItems.ToggleTheme
             allowSystemTheme
             theme={themeMode === "auto" ? "system" : themeMode}
@@ -271,6 +281,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
       ) : null}
 
       <RenameBoardDialog boardId={board.id} title={board.title} open={renameOpen} onOpenChange={setRenameOpen} />
+      <PenSettingsDialog open={penSettingsOpen} onOpenChange={setPenSettingsOpen} />
     </div>
   );
 }

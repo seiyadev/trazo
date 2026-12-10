@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { downloadAndMarkBackup, restoreBackupWithToast } from "@/features/settings/backup-actions";
+import { PenSettings } from "@/features/settings/PenSettings";
 import { useLastBackupAt } from "@/features/dashboard/use-dashboard-data";
 import { APP_NAME, APP_ORIGIN, APP_VERSION, EXCALIDRAW_VERSION, type ThemeMode } from "@/lib/constants";
 import { formatBytes, formatDate, formatRelative } from "@/lib/format";
@@ -90,6 +91,10 @@ function SettingsBody() {
           <ToggleGroupItem value="dark">Oscuro</ToggleGroupItem>
           <ToggleGroupItem value="light">Claro</ToggleGroupItem>
         </ToggleGroup>
+      </Section>
+
+      <Section title="Lápiz">
+        <PenSettings />
       </Section>
 
       <Section title="Almacenamiento">

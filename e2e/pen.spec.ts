@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -145,4 +146,46 @@ test("the pen cancels a finger pan, and a palm mid-stroke does not cut the strok
   await saveNow(page);
   await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
   expect(await readViewport(page, boardId)).toEqual(beforePalmMoves);
+});
+
+test("pen settings: one-finger pan can be turned off from the editor menu", async ({ page }) => {
+  const { boardId, center, initial } = await penModeBoard(page);
+
+  await openMainMenu(page);
+  await page.getByText("Ajustes del lápiz…").click();
+  const dialog = page.getByRole("dialog", { name: "Ajustes del lápiz" });
+  const toggle = dialog.getByRole("switch", { name: "Mover el lienzo con un dedo" });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect.poll(() => readDeviceSettings(page)).toMatchObject({ oneFingerPan: false });
+  // Con el botón y no con Escape: Escape cierra antes el aviso "Listo para usar sin conexión" si está abierto.
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Un dedo ya no mueve el lienzo...
+  await drag(page, "touch", FINGER_A, [center, offset(center, 60, 0), offset(center, 120, 0)]);
+  await saveNow(page);
+  await expect(page.getByTestId("editor-top-bar").getByRole("status")).toContainText("Guardado");
+  expect(await readViewport(page, boardId)).toEqual(initial);
+
+  // ...pero dos dedos siguen haciendo zoom.
+  await pointerDown(page, "touch", FINGER_A, offset(center, -50, 0));
+  await pointerDown(page, "touch", FINGER_B, offset(center, 50, 0));
+  await pointerMove(page, "touch", FINGER_B, offset(center, 150, 0));
+  await pointerUp(page, "touch", FINGER_A, offset(center, -50, 0));
+  await pointerUp(page, "touch", FINGER_B, offset(center, 150, 0));
+  await expect(page.locator(".reset-zoom-button")).toHaveText("200%");
+});
+
+test("the pen section of the settings dialog has no accessibility violations", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Ajustes" });
+  await expect(dialog.getByRole("switch", { name: "Mover el lienzo con un dedo" })).toBeChecked();
+  // Durante la animación de entrada el texto aún es semitransparente y axe mide un contraste falso.
+  await dialog.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((a) => a.finished)));
+
+  const results = await new AxeBuilder({ page }).include('[data-testid="pen-settings"]').analyze();
+  expect(results.violations, results.violations.map((v) => v.id).join(", ")).toEqual([]);
 });
