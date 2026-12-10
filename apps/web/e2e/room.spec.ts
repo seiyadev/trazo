@@ -14,6 +14,32 @@ async function openRoomDialog(page: Page) {
   return dialog;
 }
 
+/** La isla de la sala en la barra, ya conectada, con `people` personas contando a quien mira. */
+async function expectPeople(page: Page, people: number) {
+  const presence = page.getByTestId("room-presence");
+  await expect(presence).toHaveAttribute("data-phase", "live", { timeout: SYNC_TIMEOUT });
+  await expect(presence).toHaveAttribute("data-people", String(people), { timeout: SYNC_TIMEOUT });
+}
+
+/** Abre la sala del tablero abierto y devuelve su enlace. */
+async function openRoom(page: Page): Promise<string> {
+  const dialog = await openRoomDialog(page);
+  await dialog.getByRole("button", { name: "Abrir sala" }).click();
+  await expect(dialog.getByTestId("room-url")).toHaveText(/#k=/, { timeout: SYNC_TIMEOUT });
+  const url = (await dialog.getByTestId("room-url").textContent())!;
+  await page.keyboard.press("Escape");
+  return url;
+}
+
+/** Tono HSL (0–360) de un color `rgb()` calculado por el navegador. */
+function hueOfRgb(rgb: string): number {
+  const [r, g, b] = rgb.match(/\d+(\.\d+)?/g)!.slice(0, 3).map((value) => Number(value) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  const sector = max === r ? ((g - b) / delta + 6) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return sector * 60;
+}
+
 /**
  * Suelta una imagen PNG de un color sobre el lienzo, como arrastrarla desde el escritorio. El id
  * del archivo sale de su contenido: otro color, otra imagen.
@@ -54,15 +80,14 @@ test.describe("live rooms", () => {
     await expectNoA11yViolations(page, { include: '[role="dialog"]' });
     const url = (await urlText.textContent())!;
     await page.keyboard.press("Escape");
-    const ownerBadge = page.getByTestId("live-room-badge");
-    await expect(ownerBadge).toHaveText("En vivo · 1");
+    await expectPeople(page, 1);
 
     const guest = await (await browser.newContext()).newPage();
     await guest.goto(url);
     const room = guest.getByTestId("room-page");
     await expect(room).toHaveAttribute("data-element-count", "1");
-    await expect(guest.getByTestId("live-room-badge")).toHaveText("En vivo · 2");
-    await expect(ownerBadge).toHaveText("En vivo · 2");
+    await expectPeople(guest, 2);
+    await expectPeople(page, 2);
     // El token va en el fragmento: nunca en la petición de la página.
     expect(new URL(guest.url()).hash).toMatch(/^#k=/);
 
@@ -79,7 +104,7 @@ test.describe("live rooms", () => {
     await again.getByRole("button", { name: "Cerrar sala" }).click();
     await expect(again.getByText("Este tablero no tiene una sala abierta.")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(ownerBadge).toBeHidden();
+    await expect(page.getByTestId("room-presence")).toBeHidden();
 
     await expect(guest.getByTestId("room-ended")).toContainText("La sala se cerró");
     await expect(room).toHaveAttribute("data-phase", "ended");
@@ -147,10 +172,10 @@ test.describe("live rooms", () => {
 
     await page.reload();
     await waitForEditor(page);
-    await expect(page.getByTestId("live-room-badge")).toHaveText("En vivo · 1");
+    await expectPeople(page, 1);
     const guest = await (await browser.newContext()).newPage();
     await guest.goto(url);
-    await expect(guest.getByTestId("live-room-badge")).toHaveText("En vivo · 2");
+    await expectPeople(guest, 2);
     await drawRectangle(guest);
     await expect.poll(async () => (await readScene(page, boardIdFromUrl(page)))?.elements, { timeout: SYNC_TIMEOUT }).toBe(1);
   });
@@ -173,16 +198,35 @@ test("a guest sees who is in the room and follows the owner's view until they pa
   const boardId = await createBoardFromDashboard(page);
   await drawRectangle(page);
   await waitForSaved(page, boardId, 1);
-  const dialog = await openRoomDialog(page);
-  await dialog.getByRole("button", { name: "Abrir sala" }).click();
-  await expect(dialog.getByTestId("room-url")).toHaveText(/#k=/, { timeout: SYNC_TIMEOUT });
-  const url = (await dialog.getByTestId("room-url").textContent())!;
-  await page.keyboard.press("Escape");
+  const url = await openRoom(page);
 
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(url);
   const room = guest.getByTestId("room-page");
-  await expect(guest.getByTestId("live-room-badge")).toHaveText("En vivo · 2");
+  await expectPeople(guest, 2);
+
+  // La lista: quien mira primero ("Tú"), luego la dueña, con su estado.
+  const presence = guest.getByTestId("room-presence");
+  await expect(presence).toHaveAccessibleName("En vivo: 2 personas en la sala");
+  await presence.click();
+  const list = guest.getByTestId("room-presence-list");
+  await expect(list.getByRole("heading", { name: "En la sala · 2" })).toBeVisible();
+  const members = list.getByTestId("room-member");
+  await expect(members).toHaveCount(2);
+  await expect(members.first()).toContainText("Tú");
+  await expect(members.last()).toContainText("Ana Guía");
+  await expect(members.last()).toContainText("Abrió la sala · En línea");
+  await expectNoA11yViolations(guest, { include: '[data-testid="room-presence-list"]' });
+
+  // El cursor de la dueña lleva el tono de su avatar. Excalidraw pinta cursor, selección y su propia
+  // lista (oculta; sin ancho solo muestra "+N") con el mismo color: se muestra un momento para leerlo.
+  const avatarHue = hueOfRgb(await members.last().locator("[data-state]").evaluate((el) => getComputedStyle(el).backgroundColor));
+  const showUserList = await guest.addStyleTag({ content: ":root .excalidraw .UserList__wrapper { display: flex; min-width: 10rem; }" });
+  const cursorHue = hueOfRgb(
+    await guest.locator(".UserList__collaborator .Avatar").first().evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
+  await showUserList.evaluate((style) => (style as Element).remove());
+  expect(Math.abs(avatarHue - cursorHue)).toBeLessThanOrEqual(5);
 
   await expect(room).toHaveAttribute("data-scroll", /,/);
   const [, joinedY] = await guestScroll(room);
@@ -191,8 +235,9 @@ test("a guest sees who is in the room and follows the owner's view until they pa
   // El dueño baja lejos; al seguirlo, la vista del invitado salta hasta allá.
   await ownerCanvas.hover({ position: { x: 640, y: 400 } });
   await page.mouse.wheel(0, PAN_PX);
-  // El dueño ya estaba: su avatar (de Excalidraw) aparece sin que se mueva, y activa el seguimiento.
-  await guest.locator(".UserList__collaborator .Avatar").first().click();
+  // La dueña ya estaba: se la sigue desde la lista, sin que se mueva.
+  await list.getByRole("button", { name: "Seguir a Ana Guía" }).click();
+  await expect(list).toBeHidden();
   await expect(room).toHaveAttribute("data-following", /.+/);
   await expect(guest.locator(".follow-mode")).toContainText("Ana Guía");
   await expect.poll(async () => (await guestScroll(room))[1], { timeout: SYNC_TIMEOUT }).toBeLessThan(joinedY - PAN_PX / 2);
@@ -203,10 +248,66 @@ test("a guest sees who is in the room and follows the owner's view until they pa
   await page.mouse.wheel(0, -PAN_PX);
   await expect.poll(async () => (await guestScroll(room))[1], { timeout: SYNC_TIMEOUT }).toBeGreaterThan(followedY + PAN_PX / 2);
 
-  // Un paneo propio deja de seguir.
+  // Un paneo propio deja de seguir, y la lista lo refleja.
   await guest.locator(".excalidraw canvas").last().hover({ position: { x: 400, y: 400 } });
   await guest.mouse.wheel(0, -300);
   await expect(room).toHaveAttribute("data-following", "");
+  await presence.click();
+  await expect(list.getByRole("button", { name: "Seguir a Ana Guía" })).toBeVisible();
+
+  // "Dejar de seguir" desde la lista también vuelve a la vista propia.
+  await list.getByRole("button", { name: "Seguir a Ana Guía" }).click();
+  await expect(room).toHaveAttribute("data-following", /.+/);
+  await presence.click();
+  await list.getByRole("button", { name: "Dejar de seguir a Ana Guía" }).click();
+  await expect(room).toHaveAttribute("data-following", "");
+});
+
+/** Rectángulo de un elemento en la página: [izquierda, arriba, derecha, abajo]. */
+async function edges(locator: Locator): Promise<[number, number, number, number]> {
+  const box = (await locator.boundingBox())!;
+  return [box.x, box.y, box.x + box.width, box.y + box.height];
+}
+
+test("the editor bar with its room fits on one line at every width", async ({ page, browser, isMobile }) => {
+  test.skip(isMobile, "El ancho de la ventana es el del dispositivo");
+  test.slow();
+  await page.goto("/");
+  await signInForTest(page, "Ana Ancho");
+  await page.reload();
+  await createBoardFromDashboard(page);
+  await page.getByRole("button", { name: "Renombrar “Sin título”" }).click();
+  const rename = page.getByRole("dialog", { name: "Renombrar tablero" });
+  await rename.getByLabel("Nombre del tablero").fill("Proyecto final de diseño de interiores");
+  await rename.getByRole("button", { name: "Guardar" }).click();
+  const url = await openRoom(page);
+  const guests = await Promise.all([0, 1, 2, 3].map(async () => (await browser.newContext()).newPage()));
+  await Promise.all(guests.map((guest) => guest.goto(url)));
+  await expectPeople(page, 5);
+
+  const bar = page.getByTestId("editor-top-bar");
+  const presence = page.getByTestId("room-presence");
+  for (const [width, placement] of [[1440, "toolbar"], [1194, "toolbar"], [834, "row"], [390, "row"], [320, "row"]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(bar).toHaveAttribute("data-placement", placement);
+    // Excalidraw vuelve a decidir su diseño móvil al cambiar el tamaño (use-excalidraw-layout-refresh).
+    await expect(page.locator(".excalidraw").first()).toHaveClass(width < 730 ? /excalidraw--mobile/ : /^(?!.*excalidraw--mobile)/);
+    const [left, top, right, bottom] = await edges(bar);
+    expect(left, `${width}px`).toBeGreaterThanOrEqual(0);
+    expect(right, `${width}px`).toBeLessThanOrEqual(width);
+    // Una sola línea: la altura de una isla (con su área táctil de 44px como mucho).
+    expect(bottom - top, `${width}px`).toBeLessThanOrEqual(44);
+    // Los avatares nunca se recortan: el título es lo único que cede.
+    const [presenceLeft, , presenceRight] = await edges(presence);
+    expect(presenceLeft).toBeGreaterThanOrEqual(left);
+    expect(presenceRight).toBeLessThanOrEqual(right);
+    await expect(presence).toHaveAttribute("data-people", "5");
+    if (placement === "row") {
+      const [, , , toolbarBottom] = await edges(page.locator(".App-toolbar").first());
+      expect(top, `${width}px`).toBeGreaterThanOrEqual(toolbarBottom);
+    }
+  }
+  await Promise.all(guests.map((guest) => guest.context().close()));
 });
 
 test("a room link without its token explains what is missing", async ({ page }) => {

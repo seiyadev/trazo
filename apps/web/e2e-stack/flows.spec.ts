@@ -93,7 +93,7 @@ test("owner and guest draw together in a live room through Caddy", async ({ brow
   await guest.goto(url);
   const room = guest.getByTestId("room-page");
   await expect(room).toHaveAttribute("data-element-count", "1", { timeout: SYNC_TIMEOUT });
-  await expect(owner.getByTestId("live-room-badge")).toHaveText("En vivo · 2");
+  await expect(owner.getByTestId("room-presence")).toHaveAttribute("data-people", "2", { timeout: SYNC_TIMEOUT });
 
   await drawRectangle(guest, { x: 260, y: 180 }, 100);
   await waitForSaved(owner, boardId, 2);

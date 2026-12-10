@@ -346,8 +346,23 @@ export const esMX = {
     closed: "Sala cerrada",
     failed: "No se pudo completar",
     people: (count: number) => plural(count, { one: "# persona en la sala", other: "# personas en la sala" }),
-    live: (count: number) => `En vivo · ${count}`,
     reconnecting: "Reconectando…",
+    presence: {
+      live: "En vivo",
+      /** Nombre accesible de la isla de la sala; empieza con el texto visible. */
+      trigger: (count: number) =>
+        `En vivo: ${plural(count, { one: "# persona en la sala", other: "# personas en la sala" })}`,
+      title: (count: number) => `En la sala · ${count}`,
+      you: "Tú",
+      owner: "Abrió la sala",
+      state: { active: "En línea", idle: "Sin actividad", away: "En otra pestaña" },
+      follow: "Seguir",
+      unfollow: "Dejar de seguir",
+      /** Completa "Seguir" para lectores de pantalla: "Seguir a Nutria azul". */
+      target: (name: string) => ` a ${name}`,
+      more: (count: number) => `+${count}`,
+      alone: "Comparte el enlace de la sala para dibujar con alguien.",
+    },
     guestImages: "Los invitados pueden agregar imágenes",
     guestImagesHint: (files: number, megabytes: number) =>
       `Hasta ${files} imágenes y ${megabytes} MB por sala. Tus imágenes siempre se comparten.`,

@@ -11,11 +11,12 @@ import {
   viewportForBounds,
   visibleBounds,
 } from "@/lib/excalidraw/adapter";
-import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawProps } from "@/lib/excalidraw/types";
+import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawProps, SocketId } from "@/lib/excalidraw/types";
 import { Collaborators } from "@/lib/room/collaborators";
 import { imageElementIds, imageFileIds } from "@/lib/room/guest-images";
 import type { Identity } from "@/lib/room/identity";
 import { IdleTracker } from "@/lib/room/idle";
+import { memberOf, type RoomMember, sameMembers } from "@/lib/room/members";
 import { RoomFiles } from "@/lib/room/room-files";
 import { INITIAL_PRESENCE, type RoomEnd, RoomSession, type Snapshot } from "@/lib/room/room-session";
 import { uploadFile } from "@/lib/sync/files";
@@ -25,8 +26,12 @@ export type LiveRoomPhase = "connecting" | "live" | "reconnecting" | "ended";
 
 export interface LiveRoomState {
   phase: LiveRoomPhase;
-  /** Los demás en la sala (sin contarse a sí mismo). */
-  peers: number;
+  /** Los demás en la sala (sin contarse a sí mismo), en orden de llegada. */
+  members: readonly RoomMember[];
+  /** Quien está aquí, como lo ven los demás; `null` hasta el primer snapshot. */
+  self: RoomMember | null;
+  /** Id de quien se sigue (su vista mueve la propia), o `null`. */
+  following: string | null;
   end: RoomEnd | null;
   /** Se pueden agregar imágenes: el dueño siempre; un invitado, si el dueño lo permite. */
   imagesAllowed: boolean;
@@ -45,7 +50,7 @@ interface LiveRoomOptions {
 
 type PointerPayload = Parameters<NonNullable<ExcalidrawProps["onPointerUpdate"]>>[0];
 
-const INITIAL: LiveRoomState = { phase: "connecting", peers: 0, end: null, imagesAllowed: false };
+const INITIAL: LiveRoomState = { phase: "connecting", members: [], self: null, following: null, end: null, imagesAllowed: false };
 
 /** Estado de una sala concreta: al cambiar de sala, lo de la anterior no cuenta. */
 type KeyedState = LiveRoomState & { roomId: string | null };
@@ -125,15 +130,27 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd, onImageR
     sessionRef.current?.sendPresence(presenceRef.current);
   }, []);
 
-  // Clic en un avatar: Excalidraw sigue esa vista y la sala avisa a quien se sigue (el prop
+  // Seguir a alguien (desde la lista de la sala) lo decide Excalidraw: también lo suelta si esa
+  // persona se va o si aquí se mueve la vista. La sala avisa a quien se sigue (el prop
   // `onUserFollow` no se llama en 0.18.1; solo la suscripción imperativa).
   useEffect(() => {
     if (!api) return;
     return api.onUserFollow(({ userToFollow, action }) => {
-      if (action === "FOLLOW") sessionRef.current?.follow(userToFollow.socketId);
-      else sessionRef.current?.unfollow(userToFollow.socketId);
+      const id = userToFollow.socketId;
+      if (action === "FOLLOW") sessionRef.current?.follow(id);
+      else sessionRef.current?.unfollow(id);
+      setKeyed((current) => {
+        const following = action === "FOLLOW" ? id : current.following === id ? null : current.following;
+        return following === current.following ? current : { ...current, following };
+      });
     });
   }, [api]);
+
+  /** Empieza a seguir a `member` (o deja de seguir con `null`). */
+  const follow = useCallback((member: RoomMember | null) => {
+    const userToFollow = member ? { socketId: member.id as SocketId, username: member.name } : null;
+    apiRef.current?.updateScene({ appState: { userToFollow }, captureUpdate: CaptureUpdateAction.NEVER });
+  }, []);
 
   useEffect(() => {
     apiRef.current = api;
@@ -168,6 +185,15 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd, onImageR
     filesRef.current = files;
     const setState = (patch: Partial<LiveRoomState>) =>
       setKeyed((current) => ({ ...(current.roomId === room.id ? current : INITIAL), ...patch, roomId: room.id }));
+    /** La lista de la barra solo cambia si cambió alguien o su presencia, no por cada selección. */
+    const showMembers = () => {
+      const members = collaborators.members();
+      setKeyed((current) =>
+        current.roomId === room.id && sameMembers(current.members, members)
+          ? current
+          : { ...(current.roomId === room.id ? current : INITIAL), members, roomId: room.id },
+      );
+    };
     /** Lo que la sala permite a quien está aquí; devuelve si puede agregar imágenes. */
     const applyGuestImages = (guestImages: boolean) => {
       blockImagesRef.current = !ownerRef.current && !guestImages;
@@ -190,19 +216,21 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd, onImageR
           const editor = apiRef.current;
           if (editor) sendScene(editor.getSceneElementsIncludingDeleted(), editor.getFiles());
           showCollaborators();
-          setState({ phase: "live", peers: collaborators.count(), end: null, imagesAllowed });
+          setState({ phase: "live", members: collaborators.members(), self: memberOf(snapshot.you), end: null, imagesAllowed });
         },
         onElements: applyRemote,
         onPeers: (peers) => {
           collaborators.setPeers(peers, selfId);
           showCollaborators();
-          setState({ peers: collaborators.count() });
+          showMembers();
         },
         onPointer: (peerId, pointer, button) => {
           if (collaborators.setPointer(peerId, pointer, button)) showCollaborators();
         },
         onPresence: (peerId, presence) => {
-          if (collaborators.setPresence(peerId, presence)) showCollaborators();
+          if (!collaborators.setPresence(peerId, presence)) return;
+          showCollaborators();
+          showMembers();
         },
         onViewport: (bounds) => {
           const editor = apiRef.current;
@@ -224,7 +252,7 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd, onImageR
         onEnd: (reason) => {
           collaborators.setPeers([], selfId);
           showCollaborators();
-          setState({ phase: "ended", peers: 0, end: reason });
+          setState({ phase: "ended", members: [], following: null, end: reason });
           handlersRef.current.onEnd?.(reason);
         },
       },
@@ -296,9 +324,16 @@ export function useLiveRoom({ access, identity, api, onSnapshot, onEnd, onImageR
   const state = useMemo<LiveRoomState>(
     () =>
       accessId && keyed.roomId === accessId
-        ? { phase: keyed.phase, peers: keyed.peers, end: keyed.end, imagesAllowed: keyed.imagesAllowed }
+        ? {
+            phase: keyed.phase,
+            members: keyed.members,
+            self: keyed.self,
+            following: keyed.following,
+            end: keyed.end,
+            imagesAllowed: keyed.imagesAllowed,
+          }
         : INITIAL,
     [accessId, keyed],
   );
-  return { state, onSceneChange, onPointerUpdate };
+  return { state, onSceneChange, onPointerUpdate, follow };
 }

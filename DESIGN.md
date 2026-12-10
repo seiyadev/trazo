@@ -284,7 +284,9 @@ In settings rows the whole row is a `<label>` of at least 44px; the switch is na
 ## Excalidraw canvas
 
 - Excalidraw keeps its own UI. Brand violet replaces `#6965db` through `--color-primary*` (as `var(--violet-*)`); `--ui-font` is General Sans.
-- Editor chrome renders through `renderTopRightUI` with Excalidraw's island variables: a visible "Tableros" button (icon-only on phones), the save status (visual only: errors and recovery are announced with toasts) and the title button.
+- Editor chrome (`EditorTopBar`, and `RoomTopBar` for guests) uses Excalidraw's island variables: "Tableros", the save status (visual only: errors and recovery are announced with toasts), the room island and the title button. It never wraps: only the title truncates.
+- **Where the bar goes** (`railLayout`, `src/features/editor/rail-layout.ts`): from 1180px (iPad landscape, desktop) it sits next to Excalidraw's toolbar through `renderTopRightUI`; below that it drops to its own row under the toolbar (`RailRow`, a child of `<Excalidraw>` at z 3: over the canvas, under Excalidraw's menus), right-aligned and full width on phones. Labels ("Tableros", "Guardado", "En vivo", Excalidraw's "Biblioteca") show from 1280px, or 1440px in a room; otherwise those controls are icon-only with an `aria-label`. `globals.css` moves Excalidraw's hint and mobile tool column down by the row's height (`[data-rail="row"]`).
+- **Room island** (`RoomPresence`): a green dot plus "En vivo", then the others' avatars overlapped like Google Docs (initials on the person's room color, `readableTextOn`; idle or away at 50% opacity; the followed one with the `accent-bright` outline) and "+N" past 3–4. Tapping it opens the list: you first ("Tú"), then each person with "Abrió la sala" and their state in text, and "Seguir" / "Dejar de seguir" (≥ 44px). Excalidraw's own avatar list is hidden; its cursors and selections get the same color as the avatar (`cursor-color.ts`).
 - **No text inputs over the canvas** (iPad Scribble would capture Pencil strokes): the title opens a rename dialog.
 
 ---

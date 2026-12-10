@@ -19,12 +19,15 @@ import { dismissToast, toast } from "@/components/ui/toast";
 import { RenameBoardDialog } from "@/features/boards/RenameBoardDialog";
 import { EditorTopBar } from "@/features/editor/EditorTopBar";
 import { PenSettingsDialog } from "@/features/editor/PenSettingsDialog";
+import { RailRow } from "@/features/editor/RailRow";
 import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
+import { useExcalidrawLayoutRefresh } from "@/features/editor/use-excalidraw-layout-refresh";
 import { useRemoteChanges } from "@/features/editor/use-remote-changes";
 import { usePenInput } from "@/features/editor/use-pen-input";
+import { useRailLayout } from "@/features/editor/use-rail-layout";
 import type { EditorData } from "@/features/editor/load-editor-data";
-import { LiveRoomBadge } from "@/features/room/LiveRoomBadge";
 import { LiveRoomDialog } from "@/features/room/LiveRoomDialog";
+import { RoomPresence } from "@/features/room/RoomPresence";
 import { useOwnerRoom } from "@/features/room/use-owner-room";
 import { useDeviceSettings } from "@/features/settings/use-device-settings";
 import { saveSceneCopy } from "@/features/share/save-copy";
@@ -199,6 +202,8 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
     [deviceSettings.oneFingerPan, deviceSettings.penHoverPreview],
   );
   const hoverOverlayRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useExcalidrawLayoutRefresh(api, mainRef);
 
   useCanvasViewport(!renameOpen && !penSettingsOpen && !shareOpen && !roomOpen);
   usePenInput(api, penInputOptions, hoverOverlayRef);
@@ -319,22 +324,33 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
   // Vuelve a la vista del dashboard de la que se vino (carpeta, filtros, búsqueda).
   const goHome = useCallback(() => navigate(dashboardUrl()), [navigate]);
 
-  const renderTopRightUI = useCallback(
-    (isMobile: boolean) => (
+  const inRoom = liveRoom.room !== null;
+  const rail = useRailLayout(inRoom);
+  const { follow } = liveRoom;
+  const topBar = useMemo(
+    () => (
       <EditorTopBar
         title={board.title}
         status={readOnly ? "readonly" : status}
-        compact={isMobile}
+        layout={rail}
         onBack={goHome}
         onRename={readOnly ? undefined : () => setRenameOpen(true)}
-        room={liveRoom.room ? <LiveRoomBadge state={liveRoom.state} compact={isMobile} /> : null}
+        room={inRoom ? <RoomPresence state={liveRoom.state} layout={rail} onFollow={follow} /> : null}
       />
     ),
-    [board.title, readOnly, status, goHome, liveRoom.room, liveRoom.state],
+    [board.title, readOnly, status, rail, goHome, inRoom, liveRoom.state, follow],
   );
+  // Junto a las herramientas solo si cabe; si no, va en su fila (RailRow) más abajo.
+  const renderTopRightUI = useCallback(() => (rail.placement === "toolbar" ? topBar : null), [rail.placement, topBar]);
 
   return (
-    <main className="relative h-full w-full" data-testid="board-editor">
+    <main
+      ref={mainRef}
+      className="relative h-full w-full"
+      data-testid="board-editor"
+      data-rail={rail.placement}
+      data-rail-labels={rail.labels}
+    >
       <h1 className="sr-only">{board.title}</h1>
       <Excalidraw
         excalidrawAPI={(instance) => {
@@ -416,6 +432,7 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
             </WelcomeScreen.Center.Menu>
           </WelcomeScreen.Center>
         </WelcomeScreen>
+        {rail.placement === "row" ? <RailRow>{topBar}</RailRow> : null}
       </Excalidraw>
 
       {/* Vista previa del trazo con el lápiz en hover: la posiciona usePenInput fuera de React. */}

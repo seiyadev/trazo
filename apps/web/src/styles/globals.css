@@ -397,13 +397,38 @@
   --color-selection: var(--violet-500);
 }
 
-/*
- * Avatares de la sala (escritorio): Excalidraw cabe tantos como deja el ancho sobrante, y la barra
- * de trazo en la misma esquina lo dejaba en cero (solo "+N"). Con este mínimo se ve al menos uno.
- */
+/* Avatares de la sala: los muestra la barra de trazo (RoomPresence), con la lista y "Seguir". */
 :root .excalidraw .UserList__wrapper {
-  min-width: 5rem;
-  flex-shrink: 0;
+  display: none;
+}
+
+/*
+ * Barra del editor en su fila (RailRow, cuando no cabe junto a las herramientas): justo debajo de
+ * ellas. Lo que Excalidraw pone ahí (la pista bajo las herramientas; en móvil, la columna de
+ * biblioteca y modo lápiz) baja lo que ocupa la fila.
+ */
+[data-rail="row"] {
+  --rail-row-space: 2.75rem;
+}
+[data-rail-row] {
+  top: 4.25rem;
+}
+:root .excalidraw--mobile [data-rail-row] {
+  top: 4rem;
+}
+:root [data-rail="row"] .excalidraw .HintViewer {
+  margin-top: calc(0.5rem + var(--rail-row-space));
+}
+:root [data-rail="row"] .excalidraw.excalidraw--mobile .HintViewer {
+  margin-top: var(--rail-row-space);
+}
+:root [data-rail="row"] .excalidraw--mobile .mobile-misc-tools-container {
+  translate: 0 var(--rail-row-space);
+}
+
+/* Junto a las herramientas y sin textos, "Biblioteca" de Excalidraw también va solo con icono. */
+:root [data-rail="toolbar"][data-rail-labels="false"] .excalidraw .default-sidebar-trigger .sidebar-trigger__label {
+  display: none;
 }
 
 /* El filtro con el que Excalidraw oscurece su lienzo: para lo que trazo pinta junto a él en tema oscuro. */

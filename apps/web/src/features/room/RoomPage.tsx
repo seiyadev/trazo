@@ -5,10 +5,14 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { RailRow } from "@/features/editor/RailRow";
+import { useExcalidrawLayoutRefresh } from "@/features/editor/use-excalidraw-layout-refresh";
+import { useRailLayout } from "@/features/editor/use-rail-layout";
 import { RoomTopBar } from "@/features/room/RoomTopBar";
 import { type LiveRoomState, useLiveRoom } from "@/features/room/use-live-room";
 import { saveSceneCopy } from "@/features/share/save-copy";
 import { errorMessage, EXCALIDRAW_LANG, restoreDocumentLanguage, useLocale, useT } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { APP_NAME } from "@/lib/constants";
 import { AppError, type AppErrorCode } from "@/lib/errors";
 import { buildRemoteInitialData, Excalidraw, MainMenu, nonDeletedElements } from "@/lib/excalidraw/adapter";
@@ -61,6 +65,7 @@ export function RoomPage() {
       api={api}
       onSceneChange={room.onSceneChange}
       onPointerUpdate={room.onPointerUpdate}
+      onFollow={room.follow}
     />
   );
 }
@@ -119,9 +124,10 @@ interface RoomCanvasProps {
   onApi: (api: ExcalidrawImperativeAPI) => void;
   onSceneChange: ReturnType<typeof useLiveRoom>["onSceneChange"];
   onPointerUpdate: ReturnType<typeof useLiveRoom>["onPointerUpdate"];
+  onFollow: ReturnType<typeof useLiveRoom>["follow"];
 }
 
-function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPointerUpdate }: RoomCanvasProps) {
+function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPointerUpdate, onFollow }: RoomCanvasProps) {
   const t = useT();
   const locale = useLocale();
   const navigate = useNavigate();
@@ -129,6 +135,7 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
   const setThemeMode = useTheme((current) => current.setMode);
   const [elementCount, setElementCount] = useState(() => initialData.elements?.length ?? 0);
   const mainRef = useRef<HTMLElement>(null);
+  useExcalidrawLayoutRefresh(api, mainRef);
   const ended = state.phase === "ended";
 
   useEffect(() => restoreDocumentLanguage, []);
@@ -152,18 +159,30 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
     }
   }, [api, navigate, t, title]);
 
-  const renderTopRightUI = useCallback(
-    (isMobile: boolean) => (
-      <RoomTopBar title={title} state={state} compact={isMobile} onBack={goHome} onSaveCopy={() => void saveCopy()} />
+  const rail = useRailLayout(true);
+  const topBar = useMemo(
+    () => (
+      <RoomTopBar
+        title={title}
+        state={state}
+        layout={rail}
+        onBack={goHome}
+        onSaveCopy={() => void saveCopy()}
+        onFollow={onFollow}
+      />
     ),
-    [title, state, goHome, saveCopy],
+    [title, state, rail, goHome, saveCopy, onFollow],
   );
+  // Junto a las herramientas solo si cabe; si no, va en su fila (RailRow), como en el editor.
+  const renderTopRightUI = useCallback(() => (rail.placement === "toolbar" ? topBar : null), [rail.placement, topBar]);
 
   return (
     <main
       ref={mainRef}
       className="relative h-full w-full"
       data-testid="room-page"
+      data-rail={rail.placement}
+      data-rail-labels={rail.labels}
       data-phase={state.phase}
       data-element-count={elementCount}
     >
@@ -198,10 +217,17 @@ function RoomCanvas({ title, initialData, state, api, onApi, onSceneChange, onPo
           <MainMenu.DefaultItems.SearchMenu />
           <MainMenu.DefaultItems.Help />
         </MainMenu>
+        {rail.placement === "row" ? <RailRow>{topBar}</RailRow> : null}
       </Excalidraw>
 
       {ended ? (
-        <div className="pointer-events-none absolute inset-x-0 top-16 z-(--z-sticky) flex justify-center px-4">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 z-(--z-sticky) flex justify-center px-4",
+            // Con la barra en su fila, el aviso va debajo de ella.
+            rail.placement === "row" ? "top-28" : "top-16",
+          )}
+        >
           <div
             role="status"
             data-testid="room-ended"

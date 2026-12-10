@@ -78,7 +78,7 @@ export function LiveRoomDialog({ boardId, open, onOpenChange, room, loading, sta
           {signedIn && !loading && room ? (
             <RoomLinkPanel
               room={room}
-              people={state.peers + 1}
+              people={state.members.length + 1}
               busy={busy}
               onGuestImagesChange={(guestImages) => void setGuestImages(room, guestImages)}
               onClose={() => void close(room)}
