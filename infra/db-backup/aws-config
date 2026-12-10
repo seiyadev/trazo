@@ -2,3 +2,6 @@
 [default]
 s3 =
     addressing_style = path
+# Sin checksums por omisión (aws-cli 2.23+): R2 y RustFS no los necesitan para subir el volcado.
+request_checksum_calculation = when_required
+response_checksum_validation = when_required

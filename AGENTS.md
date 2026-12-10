@@ -100,7 +100,7 @@ There is no stylus plugin for the web: the Pointer Events API is the interface, 
 
 - `vite-plugin-pwa` (`registerType: "prompt"`). Precache ≈ 6 MB: app, editor, Mermaid chunks, es-ES/en Excalidraw locales, Latin fonts, brand fonts. Runtime cache-first for the rest (other locales, CJK fonts, the 1.8 MB font-subsetting chunk).
 - Icons, favicon and `og.png` come from the brand kit (`pnpm brand`, committed output); never edit them by hand.
-- `apps/web/Caddyfile`: SPA fallback, `no-cache` for everything but the hashed `/assets` and `/fonts` (immutable), `noindex`, `nosniff`, `no-referrer`, HSTS (ignored over http).
+- `apps/web/Caddyfile`: SPA fallback, `no-cache` for everything but the hashed `/assets` and `/fonts` (immutable), `noindex`, `nosniff`, `no-referrer`, HSTS (ignored over http). It keeps the `X-Forwarded-For` of proxies on private networks (Traefik in front on the VPS), so the API rate-limits per client and not per proxy.
 - The navigation fallback denies `/api` and `/ws` (`src/lib/server-paths.ts`): otherwise the service worker would answer the OAuth callback with `index.html`.
 
 ## API
@@ -137,4 +137,5 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - Excalidraw 0.18.1 never calls the `onUserFollow` prop: subscribe with `api.onUserFollow`. It ignores `Collaborator.color` (colors come from the id), and its first render replaces collaborators set right after mount (`useLiveRoom` sets them again when the count differs). Its user list shows only "+N" when its wrapper is narrow: `globals.css` keeps room for one avatar.
 - Excalidraw compares `UIOptions.tools` by reference: keep one constant object per variant (the guest page switches between two).
 - An image's `fileId` is a hash of its bytes: the same picture added twice is one file. Image e2e use different pictures when they need two.
+- The AWS SDK signs a CRC32 of an empty body into presigned upload URLs by default; R2 then rejects the browser's bytes (RustFS doesn't check). `S3Storage` and the db-backup `aws-config` compute checksums only when an operation requires them.
 - The API restarts and migrates on boot under `pnpm dev`'s watch mode, so a new Drizzle migration reaches the local Postgres as soon as it is generated.

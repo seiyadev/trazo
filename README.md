@@ -96,6 +96,8 @@ The brand fonts (Chillax and General Sans) are downloaded from Fontshare on the 
 
 `compose.yml` is the production stack: `web` (Caddy serving the app and proxying `/api` and `/ws`), `api`, `postgres` and `db-backup`. Images and backups go to any S3-compatible bucket (R2, MinIO, RustFS). Run **one** API container per database: live rooms live in its memory, and a second instance refuses to start. Configuration is one `.env` file; the API validates it at boot and refuses to start in production without GitHub credentials, an allowlist and a strong secret.
 
+Put a proxy that terminates TLS in front of `web` (port 80), such as Coolify's Traefik: `web` trusts `X-Forwarded-For` only from private networks. The files bucket needs CORS for your origin (`GET` and `PUT`, any header), because the browser uploads and downloads images with signed URLs.
+
 > [!WARNING]
 > Browser storage belongs to an origin. Pick your final URL before you rely on it: moving trazo to another domain leaves the boards behind, unless you restore a backup there or sync them through an account.
 

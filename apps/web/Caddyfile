@@ -3,6 +3,11 @@
 {
 	admin off
 	auto_https off
+	servers {
+		# Solo llega por la red privada de Docker (Traefik en el VPS): conservar el
+		# X-Forwarded-For que trae, o la API vería a todos los clientes con la IP del proxy.
+		trusted_proxies static private_ranges
+	}
 }
 
 :80 {

@@ -8,6 +8,24 @@ import { S3Storage } from "../src/storage/s3-storage.js";
 const endpoint = process.env.S3_TEST_ENDPOINT;
 const ORIGIN = process.env.S3_TEST_ORIGIN ?? "http://localhost:8080";
 
+describe("S3Storage signed URLs", () => {
+  const storage = new S3Storage({
+    endpoint: "https://account.r2.cloudflarestorage.com",
+    publicEndpoint: "https://account.r2.cloudflarestorage.com",
+    region: "auto",
+    accessKeyId: "key",
+    secretAccessKey: "secret",
+    bucket: "trazo-files",
+  });
+  const checksumParams = (url: string) => [...new URL(url).searchParams.keys()].filter((key) => /checksum/i.test(key));
+
+  it("carry no checksum, so R2 accepts the browser's bytes", async () => {
+    const upload = await storage.presignUpload("files/u/f", "image/png", 10);
+    expect(checksumParams(upload.url)).toEqual([]);
+    expect(checksumParams(await storage.presignDownload("files/u/f"))).toEqual([]);
+  });
+});
+
 describe.skipIf(!endpoint)("S3Storage against a real S3", () => {
   const storage = new S3Storage({
     endpoint: endpoint ?? "",

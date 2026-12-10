@@ -51,6 +51,21 @@ test("the service worker lets navigations to the API reach the server", async ({
   await expect(page.locator("body")).toContainText('"status":"ok"');
 });
 
+/** Peticiones por minuto e IP a las rutas públicas (`PUBLIC_PER_MINUTE` en share.controller.ts). */
+const PUBLIC_PER_MINUTE = 120;
+
+test("Caddy passes the client IP on: each visitor has its own rate limit", async ({ request }) => {
+  // Como Traefik en el VPS, el salto de delante (aquí la red de Docker) manda la IP del cliente.
+  const octet = () => 1 + Math.floor(Math.random() * 250);
+  const [busy, calm] = [`203.0.113.${octet()}`, `198.51.100.${octet()}`];
+  const status = (ip: string) =>
+    request.get("/api/public/shares/unknown-share", { headers: { "x-share-token": "nope", "x-forwarded-for": ip } }).then((response) => response.status());
+
+  const burst = await Promise.all(Array.from({ length: PUBLIC_PER_MINUTE + 1 }, () => status(busy)));
+  expect(burst).toContain(429);
+  expect(await status(calm)).toBe(404);
+});
+
 test("the session endpoint answers 401 as JSON without a cookie", async ({ request }) => {
   const response = await request.get("/api/me");
   expect(response.status()).toBe(401);

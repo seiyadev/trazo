@@ -23,8 +23,16 @@ export class S3Storage implements ObjectStorage {
 
   constructor(private readonly config: S3StorageConfig) {
     const credentials = { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey };
-    // path-style: RustFS lo exige y R2 lo acepta; evita buckets como subdominios.
-    const base = { region: config.region, credentials, forcePathStyle: true };
+    const base = {
+      region: config.region,
+      credentials,
+      // path-style: RustFS lo exige y R2 lo acepta; evita buckets como subdominios.
+      forcePathStyle: true,
+      // Por omisión el SDK firma un CRC32 del cuerpo vacío en las URLs de subida, y R2 rechaza
+      // los bytes reales del navegador. Solo se calculan cuando la operación lo exige.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    } as const;
     this.internal = new S3Client({ ...base, endpoint: config.endpoint });
     this.signer = new S3Client({ ...base, endpoint: config.publicEndpoint });
   }
