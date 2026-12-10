@@ -16,10 +16,13 @@ import {
 } from "@/features/account/account-actions";
 import { refreshAccount, useAccount } from "@/features/account/account-store";
 import { AccountAvatar } from "@/features/account/AccountAvatar";
+import { SyncStatusLabel } from "@/features/account/SyncStatusLabel";
+import { syncNow } from "@/features/account/use-device-sync";
 import { Section } from "@/features/settings/Section";
 import { errorMessage, useLocale, useT } from "@/i18n";
 import { isAppError } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatRelative } from "@/lib/format";
+import { useSyncStatus } from "@/lib/sync/sync-store";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 
@@ -154,6 +157,7 @@ function SignedIn() {
           {t.account.signedInAs(account.name)}
         </p>
       </div>
+      <SyncPanel />
       <PasskeyList />
       {otherSessions !== null ? (
         <div className="grid gap-2">
@@ -174,6 +178,37 @@ function SignedIn() {
         </Button>
       </div>
     </>
+  );
+}
+
+function SyncPanel() {
+  const t = useT();
+  const locale = useLocale();
+  const { phase, lastSyncedAt } = useSyncStatus();
+  return (
+    <div className="grid gap-2">
+      <h4 className="text-body-sm font-medium text-fg-default">{t.sync.title}</h4>
+      <SyncStatusLabel className="text-body-sm text-fg-default" />
+      <p className="text-body-sm text-fg-muted">
+        {phase === "offline"
+          ? t.sync.offlineDetail
+          : lastSyncedAt
+            ? t.sync.lastSynced(formatRelative(lastSyncedAt, locale))
+            : t.sync.never}
+      </p>
+      <div>
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid="sync-now"
+          aria-disabled={phase === "syncing" || phase === "off" || phase === "blocked" || undefined}
+          onClick={syncNow}
+        >
+          <RefreshCw {...ICON} />
+          {t.sync.syncNow}
+        </Button>
+      </div>
+    </div>
   );
 }
 

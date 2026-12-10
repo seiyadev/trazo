@@ -46,10 +46,11 @@ Run from the repo root.
 2. **Only `src/lib/excalidraw/adapter.ts` imports `@excalidraw/excalidraw`** (types: `src/lib/excalidraw/types.ts`). ESLint enforces it. The dashboard loads the adapter with dynamic `import()` so Excalidraw (~320 KB gz) stays out of the dashboard bundle.
 3. **The origin is the database.** Browser storage is per origin: never change the production URL. `localhost` data is throwaway dev data (both local modes share `http://localhost:8080`).
 4. **Schema changes** add `db.version(n + 1)` with an `upgrade()` in `src/lib/db/schema.ts`; never edit a shipped version.
-5. **Images are raw bytes (`ArrayBuffer`) in `files`, never base64 inside scenes, never Blobs** (WebKit can't store Blobs in IndexedDB in Private Browsing / Playwright contexts). Scenes store only non-deleted elements plus `fileIds`.
+5. **Images are raw bytes (`ArrayBuffer`) in `files`, never base64 inside scenes, never Blobs** (WebKit can't store Blobs in IndexedDB in Private Browsing / Playwright contexts). Scenes store only non-deleted elements plus `fileIds`; deleted elements live in `tombstones` (for sync), never in the scene.
 6. **Design:** tokens and wrappers per `DESIGN.md` (trazo brand DS). No hex in components, no `dark:` variant, no default Tailwind palette. Never edit `src/styles/brand-tokens.css` by hand (`pnpm brand`).
 7. **Touch-first:** hit areas ≥ 44px, no hover-only actions, layouts from 320px wide, no text inputs over the canvas (iPad Scribble).
 8. **UI copy lives in `src/i18n/messages`** (`es-MX.ts` is the source of the `Messages` type, `en-US.ts` must match). Components use `useT()`, other modules `getMessages()`; ESLint rejects JSX text and literal `aria-label`/`title`/`placeholder`/`alt`. `src/lib` has no UI copy: it throws `AppError` codes that the UI translates with `errorMessage()`. Code comments are Spanish; identifiers and docs (`AGENTS.md`, `DESIGN.md`) are English.
+9. **Synced writes go through the repositories.** Each one stamps HLC clocks and writes the `outbox` in the same Dexie transaction (`syncTables()`); scene writes merge (`mergeElementsIntoScene`), never `put`. Writing `db.boards`/`db.scenes`/`db.folders`/`db.tags`/library directly skips sync.
 
 ## Map
 
@@ -60,7 +61,8 @@ Run from the repo root.
 - `src/lib/db/*` — Dexie schema and repositories (boards, scenes, files, thumbnails, folders, tags, meta).
 - `src/lib/excalidraw/adapter.ts` — the only runtime import of Excalidraw (restore, hash, thumbnails, import/export).
 - `src/lib/excalidraw/scene-utils.ts` — pure helpers (persisted appState, viewport, dataURL ↔ bytes).
-- `src/lib/excalidraw/save-controller.ts` — debounced autosave (300 ms), flush on hide/unload/route change, thumbnails.
+- `src/lib/excalidraw/save-controller.ts` — debounced autosave (300 ms), flush on hide/unload/route change, thumbnails; passes Excalidraw's deleted elements so they become tombstones.
+- `src/lib/sync/*` — device sync: `local-writes` (HLC stamps, outbox), `scene-merge` (pure), `records` (local ↔ protocol), `push` / `pull` / `files` / `engine` (one pass), `runner` (leader Web Lock `trazo:sync-leader`, triggers, retries), `channel` (BroadcastChannel `trazo:sync`), `state` (first sync, sign-out, wipe, tombstone pruning), `sync-store` (status).
 - `src/lib/excalidraw/board-lock.ts` — one editing tab per board (Web Locks + BroadcastChannel handoff).
 - `src/lib/excalidraw/commands.ts` — tool/pen-mode commands (future native Pencil bridge).
 - `src/lib/pen/*` — pure pen logic: viewport math, finger gestures, input policy, `PenInputController`, pen flags, hover preview geometry.
@@ -68,7 +70,8 @@ Run from the repo root.
 - `src/features/dashboard/*` — grid, sidebar (views, folders, tags), search, import/export, trash, self-healing thumbnails, grid focus management.
 - `src/features/editor/*` — `/b/:boardId` route (lazy): Excalidraw mount, menu, title, save status, viewport lock, pen input (`use-pen-input.ts`, `pen-events.ts`, `pen-hover.ts`).
 - `src/features/settings/*` — theme, language, pen settings, storage persistence, backup, about (+ pending update).
-- `src/features/account/*` — account state (`GET /api/me` on start, focus and `online`), lazy better-auth client (GitHub, passkeys, sessions, sign out), Ajustes → Cuenta, sidebar account row, failed-sign-in notice.
+- `src/features/account/*` — account state (`GET /api/me` on start, focus and `online`), lazy better-auth client (GitHub, passkeys, sessions, sign out), Ajustes → Cuenta (with sync status and "Sincronizar ahora"), sidebar account row, failed-sign-in notice, `use-device-sync` (starts/stops the runner, error toast), `SyncOwnerDialog` (device last synced with another account).
+- `src/features/editor/use-remote-changes.ts` — applies `scene-changed` / `library-changed` / `board-purged` to the open editor.
 - `src/app/UpdatePrompt.tsx` — service worker registration; updates wait for the user ("Recargar"). `update-store.ts` keeps the update reachable from Ajustes; `return-store.ts` remembers the dashboard view and the opened board.
 - `src/components/ui/*` — Radix wrappers (plus `Field`, `RadioGroup`, `SkipLink`). `src/components/brand/logo.tsx` — inline, theme-aware logo.
 
@@ -102,6 +105,7 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - `src/db/*` — Drizzle schema (`schema/`), `openDatabase` (postgres or `pglite:`), migrations on boot under a Postgres advisory lock.
 - `src/auth/*` — better-auth (`auth.ts`) mounted at `/api/auth/*` before the JSON parser; allowlist gate (`provisioning.ts`); `SessionGuard` + `@CurrentUser()`; e2e-only sign-in plugin.
 - `src/http/*` — `{ code }` error filter, Origin check on state-changing `/api` requests, JSON body limit, `ZodValidationPipe` (schemas from `@trazo/shared`).
+- `src/sync/*` — `POST /api/sync/push`, `GET /api/sync/pull` (per-user `rev` and `epoch`), DTO ↔ row mapping, hourly maintenance (trash expiry, file GC). `src/files/*` — presigned upload, commit, `GET /api/files/:id` → 302. `src/storage/*` — `S3Storage` (RustFS/R2) or `MemoryStorage` (`S3_ENDPOINT` empty or `memory`; tests and e2e).
 - **Postgres schema changes:** edit `src/db/schema/*`, run `pnpm --filter @trazo/api db:generate`, commit the new file in `drizzle/`. Never edit a shipped migration (same rule as Dexie versions).
 - New protected endpoints use `@UseGuards(SessionGuard)` and scope every query by the session user's id.
 
@@ -117,4 +121,6 @@ Paths relative to `apps/api`. NestJS 12, ESM (`.js` in relative imports), Expres
 - Excalidraw has no es-MX/en-US and silently falls back to English: pass `EXCALIDRAW_LANG[locale]`. It also writes its own code to `<html lang>`; `BoardEditor` restores the app's on unmount.
 - Excalidraw listens for shortcuts on `document`: modal wrappers stop keydown propagation (`containKeyboard`), or keys typed in a dialog would edit the canvas behind it.
 - While a Radix dialog or sheet is open, the rest of the page is `aria-hidden`: in e2e, find background elements with CSS locators, not `getByRole`.
+- Sync e2e (`e2e/sync.spec.ts`) uses two browser contexts with the same test account (`signInForTest(page, name, key)`); `window.dispatchEvent(new Event("online"))` asks the leader for a pass instead of waiting 30 s.
+- An editor subscription must not depend on props that a pull changes (the board row): it would cancel the reconcile that the same pull triggered. Use a ref for handlers.
 - `SaveController.flush()` retries a save that failed; the editor shows a persistent error toast with "Reintentar" and blocks navigation (`useBlocker`) while changes are unsaved.

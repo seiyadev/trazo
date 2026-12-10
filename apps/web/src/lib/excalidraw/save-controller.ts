@@ -45,6 +45,8 @@ type ChangeAppState = Pick<
 
 interface Snapshot {
   elements: readonly ExcalidrawElement[];
+  /** Borrados que Excalidraw aún conserva: el guardado los vuelve lápidas para el sync. */
+  deleted?: readonly ExcalidrawElement[];
   appState: PersistedAppState;
   files: BinaryFiles;
   hash: number;
@@ -108,7 +110,8 @@ export class SaveController {
       if (this.latest) this.latest.files = files;
       return;
     }
-    this.latest = { elements: visible, appState: persisted, files, hash };
+    const deleted = elements.filter((element) => element.isDeleted);
+    this.latest = { elements: visible, deleted, appState: persisted, files, hash };
     this.setStatus("pending");
     this.clearSaveTimer();
     this.saveTimer = setTimeout(() => {
@@ -161,6 +164,7 @@ export class SaveController {
       const result = await saveBoardScene({
         boardId: this.deps.boardId,
         elements: snapshot.elements,
+        deleted: snapshot.deleted,
         appState: snapshot.appState,
         sceneHash: snapshot.hash,
         viewport: this.viewport,

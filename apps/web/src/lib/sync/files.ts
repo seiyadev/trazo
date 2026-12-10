@@ -1,0 +1,69 @@
+import { FILE_MAX_BYTES } from "@trazo/shared";
+
+import { db } from "@/lib/db/schema";
+import type { BoardId } from "@/lib/db/types";
+import { isAppError } from "@/lib/errors";
+import { publish } from "@/lib/sync/channel";
+import { outboxKey, parseOutboxKey } from "@/lib/sync/local-writes";
+import type { SyncTransport } from "@/lib/sync/transport";
+
+/** Sube las imágenes que el servidor pidió (`missingFileIds`) o que quedaron pendientes. */
+export async function uploadPendingFiles(transport: SyncTransport): Promise<number> {
+  const entries = await db.outbox.where("key").startsWith(outboxKey("file", "")).toArray();
+  let uploaded = 0;
+  for (const entry of entries) {
+    const { id } = parseOutboxKey(entry.key);
+    const file = await db.files.get(id);
+    // Sin bytes locales o más grande que el tope: no hay nada que reintentar.
+    if (file && file.data.byteLength <= FILE_MAX_BYTES) {
+      const upload = await transport.requestUpload({ id, mimeType: file.mimeType, size: file.data.byteLength });
+      if (!upload.exists) {
+        await transport.putObject(upload.url, upload.headers, file.data);
+        await transport.commitFile(id);
+      }
+      uploaded += 1;
+    }
+    await db.transaction("rw", db.outbox, async () => {
+      const current = await db.outbox.get(entry.key);
+      if (current?.seq === entry.seq) await db.outbox.delete(entry.key);
+    });
+  }
+  return uploaded;
+}
+
+/**
+ * Baja las imágenes que usan estos tableros y aún no están en este dispositivo. Una imagen
+ * que el otro dispositivo no terminó de subir se reintenta en la próxima pasada.
+ */
+export async function downloadMissingFiles(transport: SyncTransport, boardIds?: Iterable<BoardId>): Promise<number> {
+  const scenes = boardIds ? (await db.scenes.bulkGet([...boardIds])).filter((scene) => scene !== undefined) : await db.scenes.toArray();
+  const wanted = new Map<string, Set<BoardId>>();
+  for (const scene of scenes) {
+    for (const fileId of scene.fileIds) {
+      if (!wanted.has(fileId)) wanted.set(fileId, new Set());
+      wanted.get(fileId)!.add(scene.boardId);
+    }
+  }
+  if (wanted.size === 0) return 0;
+  const stored = new Set(await db.files.where("id").anyOf([...wanted.keys()]).primaryKeys());
+  const arrivedFor = new Set<BoardId>();
+  let downloaded = 0;
+  for (const [fileId, boards] of wanted) {
+    if (stored.has(fileId)) continue;
+    let file: Awaited<ReturnType<SyncTransport["downloadFile"]>>;
+    try {
+      file = await transport.downloadFile(fileId);
+    } catch (error) {
+      // Una imagen rota no debe frenar las demás; la red caída sí corta la pasada.
+      if (isAppError(error) && error.code === "network/offline") throw error;
+      continue;
+    }
+    if (!file) continue;
+    const now = Date.now();
+    await db.files.put({ id: fileId, mimeType: file.mimeType, data: file.data, created: now, lastRetrieved: now });
+    downloaded += 1;
+    for (const boardId of boards) arrivedFor.add(boardId);
+  }
+  for (const boardId of arrivedFor) publish({ type: "scene-changed", boardId });
+  return downloaded;
+}

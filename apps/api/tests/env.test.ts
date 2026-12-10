@@ -13,6 +13,10 @@ const PRODUCTION = {
   GITHUB_CLIENT_ID: "client-id",
   GITHUB_CLIENT_SECRET: "client-secret",
   ALLOWED_GITHUB_IDS: "107567624",
+  S3_ENDPOINT: "https://account.r2.cloudflarestorage.com",
+  S3_PUBLIC_ENDPOINT: "https://account.r2.cloudflarestorage.com",
+  S3_ACCESS_KEY_ID: "key",
+  S3_SECRET_ACCESS_KEY: "secret",
 };
 
 describe("parseEnv", () => {
@@ -69,6 +73,17 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ ...PRODUCTION, [key]: "" })).toThrow(new RegExp(key));
     },
   );
+
+  it.each(["S3_ENDPOINT", "S3_PUBLIC_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"])(
+    "requires %s in production",
+    (key) => {
+      expect(() => parseEnv({ ...PRODUCTION, [key]: "" })).toThrow(new RegExp(key));
+    },
+  );
+
+  it("refuses in-memory storage in production", () => {
+    expect(() => parseEnv({ ...PRODUCTION, S3_ENDPOINT: "memory" })).toThrow(/S3_ENDPOINT/);
+  });
 
   it("refuses the e2e sign-in in production", () => {
     expect(() => parseEnv({ ...PRODUCTION, E2E_TEST_AUTH: "1" })).toThrow(/E2E_TEST_AUTH/);

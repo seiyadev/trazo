@@ -298,6 +298,36 @@ export const esMX = {
     row: { signedOut: "Sin cuenta", unreachable: "Sin conexión", checking: "Cuenta" },
   },
 
+  sync: {
+    title: "Sincronización",
+    status: {
+      off: "Sin sincronizar",
+      idle: "Sincronizado",
+      syncing: "Sincronizando…",
+      offline: "Sin conexión",
+      error: "Error al sincronizar",
+      blocked: "Sincronización en pausa",
+    },
+    lastSynced: (relative: string) => `Última sincronización: ${relative}.`,
+    never: "Aún no se ha sincronizado este dispositivo.",
+    offlineDetail: "Tus cambios se guardan aquí y se subirán cuando vuelva la conexión.",
+    syncNow: "Sincronizar ahora",
+    failed: "No se pudo sincronizar",
+    failedDetail: "Tus cambios siguen guardados en este dispositivo y se subirán al reintentar.",
+    recovered: "Sincronización restablecida",
+    ownerTitle: "Este dispositivo tiene tableros de otra cuenta",
+    ownerDetail: (name: string) =>
+      `Los tableros de este dispositivo se sincronizaban con otra cuenta. ¿Qué hacemos con ellos ahora que entraste como ${name}?`,
+    ownerMerge: "Subirlos a esta cuenta",
+    ownerWipe: "Borrarlos de este dispositivo",
+    ownerWipeDetail: "Borrarlos no se puede deshacer: descarga antes un respaldo si quieres conservarlos.",
+    ownerSignOut: "Cerrar sesión",
+    purgedTitle: "Este tablero se eliminó en otro dispositivo",
+    purgedDetail: "Se quitará de aquí al salir. Guarda una copia si quieres conservarlo.",
+    saveCopy: "Guardar copia",
+    copySaved: "Copia guardada",
+  },
+
   settings: {
     title: "Ajustes",
     detail: (host: string) =>

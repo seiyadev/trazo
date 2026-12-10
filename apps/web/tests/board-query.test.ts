@@ -17,6 +17,7 @@ const board = (partial: Partial<Board> & { id: string }): Board => ({
   sceneHash: 0,
   thumbnailHash: null,
   freedrawCount: 0,
+  clocks: {} as Board["clocks"],
   ...partial,
 });
 

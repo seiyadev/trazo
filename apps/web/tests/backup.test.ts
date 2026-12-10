@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createBackup, needsBackupReminder, restoreBackup } from "@/lib/backup/backup";
 import { parseExcalidrawFile, serializeExcalidrawFile } from "@/lib/backup/excalidraw-file";
 import { days } from "@/lib/constants";
-import { createBoardFromScene, setFavorite } from "@/lib/db/boards";
+import { createBoardFromScene, renameBoard, setFavorite } from "@/lib/db/boards";
 import { createFolder } from "@/lib/db/folders";
 import { loadLibraryItems, saveLibraryItems } from "@/lib/db/meta";
+import { saveBoardScene } from "@/lib/db/scenes";
 import { db } from "@/lib/db/schema";
 import { createTag } from "@/lib/db/tags";
 import type { Board } from "@/lib/db/types";
@@ -96,13 +97,33 @@ describe("backup", () => {
   it("never overwrites newer local work", async () => {
     const { board } = await seed();
     const { blob } = await createBackup();
-    await db.boards.update(board.id, { updatedAt: board.updatedAt + 1000, title: "Local más nuevo" });
+    await renameBoard(board.id, "Local más nuevo");
+    await db.boards.update(board.id, { updatedAt: board.updatedAt + 1000 });
     expect(await restoreBackup(blob)).toEqual({ added: 0, updated: 0, skipped: 1 });
     expect((await db.boards.get(board.id))?.title).toBe("Local más nuevo");
 
+    // Con contenido más viejo se restaura, pero campo por campo gana lo más reciente:
+    // el renombrado posterior al respaldo se conserva.
     await db.boards.update(board.id, { updatedAt: board.updatedAt - 1000 });
     expect(await restoreBackup(blob)).toEqual({ added: 0, updated: 1, skipped: 0 });
-    expect((await db.boards.get(board.id))?.title).toBe("Diagrama / v1");
+    expect((await db.boards.get(board.id))?.title).toBe("Local más nuevo");
+  });
+
+  it("restores old backups without clocks and merges the scene instead of replacing it", async () => {
+    const { board } = await seed();
+    const { blob } = await createBackup();
+    await saveBoardScene({
+      boardId: board.id,
+      elements: [...(await db.scenes.get(board.id))!.elements, textEl("después")],
+      appState: { viewBackgroundColor: "#fff9db" },
+      sceneHash: 1,
+      resolveFiles: async () => [],
+    });
+    await db.boards.update(board.id, { updatedAt: 0 });
+    await restoreBackup(blob);
+    const texts = (await db.scenes.get(board.id))!.elements.map((element) => (element as { text?: string }).text);
+    expect(texts).toContain("después");
+    expect(texts).toContain("Hola");
   });
 
   it("rejects files that aren't trazo backups", async () => {

@@ -1,7 +1,7 @@
 {
   "name": "@trazo/shared",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Contratos compartidos entre la app y la API: esquemas zod, tipos y lógica pura.",
   "exports": {
@@ -28,6 +28,7 @@
     "@eslint/js": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "^4.11.0",
     "globals": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",

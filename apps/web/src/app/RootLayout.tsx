@@ -4,7 +4,9 @@ import { Outlet, useNavigation } from "react-router";
 import { UpdatePrompt } from "@/app/UpdatePrompt";
 import { toast, Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SyncOwnerDialog } from "@/features/account/SyncOwnerDialog";
 import { useAccountSession } from "@/features/account/use-account-session";
+import { useDeviceSync } from "@/features/account/use-device-sync";
 import { getMessages } from "@/i18n";
 import { flushBeforeClose } from "@/lib/db/close-guard";
 import { db } from "@/lib/db/schema";
@@ -55,6 +57,7 @@ export function RootLayout() {
   const navigation = useNavigation();
   useDatabaseUpgradeNotices();
   useAccountSession();
+  useDeviceSync();
 
   useEffect(() => {
     void runStartupMaintenance();
@@ -71,6 +74,7 @@ export function RootLayout() {
       <Outlet />
       <Toaster />
       <UpdatePrompt />
+      <SyncOwnerDialog />
     </TooltipProvider>
   );
 }

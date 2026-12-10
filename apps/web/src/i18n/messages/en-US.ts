@@ -291,6 +291,36 @@ export const enUS: Messages = {
     row: { signedOut: "No account", unreachable: "Offline", checking: "Account" },
   },
 
+  sync: {
+    title: "Sync",
+    status: {
+      off: "Not syncing",
+      idle: "Synced",
+      syncing: "Syncing…",
+      offline: "Offline",
+      error: "Sync error",
+      blocked: "Sync paused",
+    },
+    lastSynced: (relative) => `Last synced ${relative}.`,
+    never: "This device hasn't synced yet.",
+    offlineDetail: "Your changes are saved here and will upload when the connection is back.",
+    syncNow: "Sync now",
+    failed: "Couldn't sync",
+    failedDetail: "Your changes are still saved on this device and will upload when you retry.",
+    recovered: "Sync is back",
+    ownerTitle: "This device has boards from another account",
+    ownerDetail: (name) =>
+      `The boards on this device were syncing with another account. What should happen to them now that you're signed in as ${name}?`,
+    ownerMerge: "Upload them to this account",
+    ownerWipe: "Delete them from this device",
+    ownerWipeDetail: "Deleting them can't be undone: download a backup first if you want to keep them.",
+    ownerSignOut: "Sign out",
+    purgedTitle: "This board was deleted on another device",
+    purgedDetail: "It will be removed from here when you leave. Save a copy to keep it.",
+    saveCopy: "Save a copy",
+    copySaved: "Copy saved",
+  },
+
   settings: {
     title: "Settings",
     detail: (host) =>

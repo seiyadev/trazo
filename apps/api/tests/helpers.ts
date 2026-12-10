@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import request from "supertest";
 import { createApp } from "../src/app.js";
+import { createStorage } from "../src/storage/create-storage.js";
 import { createAuth } from "../src/auth/auth.js";
 import { parseEnv, type Env } from "../src/config/env.js";
 import { openDatabase, type DatabaseHandle } from "../src/db/database.js";
@@ -30,7 +31,7 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
   const env = testEnv(overrides);
   const database = await openDatabase(env.DATABASE_URL);
   await database.migrate();
-  const app = await createApp({ env, database, auth: createAuth(env, database.db) });
+  const app = await createApp({ env, database, auth: createAuth(env, database.db), storage: createStorage(env) });
   await app.init();
   return { app, database, env, close: () => app.close() };
 }

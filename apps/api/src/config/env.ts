@@ -7,6 +7,8 @@ const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"
 /** better-auth firma cookies con HMAC: menos de 32 caracteres sería adivinable. */
 const MIN_SECRET_LENGTH = 32;
 const PGLITE_PREFIX = "pglite:";
+/** `S3_ENDPOINT=memory` (o vacío fuera de producción): objetos en memoria, solo pruebas y e2e. */
+export const MEMORY_STORAGE = "memory";
 
 /** Un origen sin ruta, como lo compara el navegador (`https://trazo.seiyadev.com`). */
 // zod evalúa el refine aunque z.url() haya fallado: URL.canParse evita que `new URL` truene.
@@ -75,6 +77,13 @@ export const envSchema = z
     }
     if (env.DATABASE_URL.startsWith(PGLITE_PREFIX)) {
       ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "PGlite es solo para pruebas" });
+    }
+    // Sin S3 real, las imágenes vivirían en memoria y se perderían al reiniciar.
+    const s3 = ["S3_ENDPOINT", "S3_PUBLIC_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
+    for (const key of s3) {
+      if (!env[key] || env[key] === MEMORY_STORAGE) {
+        ctx.addIssue({ code: "custom", path: [key], message: "Obligatorio en producción (S3 o R2)" });
+      }
     }
   });
 

@@ -39,6 +39,8 @@ export default defineConfig({
         GITHUB_CLIENT_SECRET: "e2e-client-secret",
         ALLOWED_GITHUB_IDS: "1",
         E2E_TEST_AUTH: "1",
+        // Imágenes en memoria, servidas por la misma API con URLs firmadas.
+        S3_ENDPOINT: "memory",
         LOG_LEVEL: "warn",
         RATE_LIMIT_PER_MINUTE: "100000",
       },

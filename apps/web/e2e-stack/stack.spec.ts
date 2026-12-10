@@ -65,3 +65,19 @@ test("state-changing API requests from another origin are refused", async ({ req
   const response = await request.post("/api/me", { headers: { Origin: "https://evil.example" }, data: {} });
   expect(response.status()).toBe(403);
 });
+
+test("sync and file endpoints require a session", async ({ request }) => {
+  for (const path of ["/api/sync/pull", "/api/files/some-file"]) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(401);
+    expect(await response.json()).toEqual({ code: "unauthorized" });
+  }
+});
+
+test("the local S3 lets the app origin download with signed URLs (CORS)", async ({ request }) => {
+  const response = await request.fetch("http://localhost:9000/trazo-files/nothing", {
+    method: "OPTIONS",
+    headers: { Origin: "http://localhost:8080", "Access-Control-Request-Method": "GET" },
+  });
+  expect(response.headers()["access-control-allow-origin"]).toBe("http://localhost:8080");
+});

@@ -1,3 +1,5 @@
+import type { BoardField, ClockState, FolderField, Stamp, SyncElement, TagField } from "@trazo/shared";
+
 import type { AppState, ExcalidrawElement, LibraryItems } from "@/lib/excalidraw/types";
 import type { LabelColorValue } from "@/lib/labels/colors";
 
@@ -30,7 +32,13 @@ export interface Board {
   /** sceneHash al que corresponde la miniatura actual (null = ninguna). Desactualizada si ≠ sceneHash. */
   thumbnailHash: number | null;
   freedrawCount: number;
+  /** Sello HLC de la última escritura de cada campo que se sincroniza (`deletedAt` = `trashedAt`). */
+  clocks: BoardClocks;
 }
+
+export type BoardClocks = Record<BoardField, Stamp>;
+export type FolderClocks = Record<FolderField, Stamp>;
+export type TagClocks = Record<TagField, Stamp>;
 
 /** La porción del appState de Excalidraw que pertenece a un tablero. */
 export type PersistedAppState = Partial<
@@ -85,6 +93,8 @@ export interface Folder {
   name: string;
   order: number;
   createdAt: number;
+  /** `position` en el protocolo es `order`. */
+  clocks: FolderClocks;
 }
 
 export interface Tag {
@@ -93,6 +103,53 @@ export interface Tag {
   /** Clave de paleta (con tema) o `#rrggbb` personalizado. */
   color: LabelColorValue;
   createdAt: number;
+  clocks: TagClocks;
+}
+
+/**
+ * Elemento borrado: la escena guarda solo los visibles, así que los borrados viven aquí con
+ * su versión real para que el sync los propague y un dispositivo atrasado no los reviva.
+ */
+export interface TombstoneRecord {
+  boardId: BoardId;
+  id: string;
+  element: SyncElement;
+  deletedAt: number;
+  /** Cuándo el servidor la confirmó (null = pendiente). Se poda 30 días después. */
+  ackedAt: number | null;
+}
+
+export type OutboxKind = "board" | "scene" | "folder" | "tag" | "library" | "file";
+
+/**
+ * Algo cambió y hay que subirlo. Una fila por entidad (`<kind>:<id>`); `seq` crece en cada
+ * escritura para saber si cambió mientras el push estaba en vuelo.
+ */
+export interface OutboxRecord {
+  key: string;
+  seq: number;
+  changedAt: number;
+  /** La entidad ya no existe localmente: subir su borrado. */
+  deleted?: boolean;
+  /** Para un tablero borrado definitivamente: el sello de papelera que vio este dispositivo. */
+  trashedClock?: Stamp;
+  /** Para carpetas y etiquetas borradas: su último estado, que viaja como lápida. */
+  snapshot?: unknown;
+}
+
+/** Lo que el servidor confirmó de cada elemento de un tablero: decide qué elementos subir. */
+export interface SyncShadowRecord {
+  boardId: BoardId;
+  elements: Record<string, [version: number, versionNonce: number]>;
+}
+
+export interface SyncMeta {
+  userId: string;
+  epoch: string | null;
+  /** Último `rev` aplicado por pull. */
+  cursor: number;
+  lastPushAt: number | null;
+  lastPullAt: number | null;
 }
 
 /** Preferencias por dispositivo (no por tablero). */
@@ -109,6 +166,15 @@ export interface MetaValues {
   settings: DeviceSettings;
   library: LibraryItems;
   lastBackupAt: number;
+  /** Identidad de este navegador en los sellos HLC. */
+  device: { id: string };
+  clock: ClockState;
+  /** Presente solo con sesión y sync activo. */
+  sync: SyncMeta;
+  /** Usuario con el que este dispositivo sincronizó por última vez (sobrevive al cerrar sesión). */
+  syncOwner: string;
+  /** Tableros borrados en otro dispositivo mientras estaban abiertos aquí. */
+  pendingPurges: BoardId[];
 }
 
 export type MetaKey = keyof MetaValues;

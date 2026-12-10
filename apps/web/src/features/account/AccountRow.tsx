@@ -1,5 +1,6 @@
 import { useAccount } from "@/features/account/account-store";
 import { AccountAvatar } from "@/features/account/AccountAvatar";
+import { SyncStatusLabel } from "@/features/account/SyncStatusLabel";
 import { useT } from "@/i18n";
 
 const AVATAR_SIZE = 18;
@@ -22,7 +23,10 @@ export function AccountRow({ className, onOpen }: { className: string; onOpen: (
   return (
     <button type="button" className={className} onClick={onOpen} data-testid="account-row">
       <AccountAvatar account={status === "signed-in" ? account : null} size={AVATAR_SIZE} />
-      <span className="truncate">{label}</span>
+      <span className="grid min-w-0 text-left">
+        <span className="truncate">{label}</span>
+        {account && status !== "checking" ? <SyncStatusLabel className="text-caption text-fg-muted" size={12} /> : null}
+      </span>
     </button>
   );
 }

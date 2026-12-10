@@ -22,7 +22,8 @@ test("shows the account once signed in and signs out", async ({ page }) => {
   await page.goto("/");
   await signInForTest(page, "Ana Prueba");
   await page.reload();
-  await expect(page.getByTestId("account-row")).toHaveText("Ana Prueba");
+  await expect(page.getByTestId("account-row")).toContainText("Ana Prueba");
+  await expect(page.getByTestId("account-row").getByTestId("sync-status")).toHaveText("Sincronizado");
 
   const dialog = await openSettings(page);
   await expect(dialog.getByTestId("account-name")).toHaveText("Sesión iniciada como Ana Prueba");

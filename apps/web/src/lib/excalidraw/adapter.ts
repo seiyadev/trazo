@@ -18,6 +18,7 @@ import {
   hashElementsVersion,
   loadSceneOrLibraryFromBlob,
   MainMenu,
+  reconcileElements,
   restore,
   restoreLibraryItems,
   useHandleLibrary,
@@ -33,6 +34,7 @@ import type {
   ExcalidrawElement,
   ExcalidrawInitialDataState,
   LibraryItems,
+  OrderedExcalidrawElement,
 } from "@/lib/excalidraw/types";
 import { binaryFilesMap, pickPersistedAppState } from "@/lib/excalidraw/scene-utils";
 
@@ -41,6 +43,20 @@ export { CaptureUpdateAction, Excalidraw, MainMenu, useHandleLibrary, WelcomeScr
 /** Hash sensible al orden de las versiones de los elementos (reemplaza al obsoleto getSceneVersion). */
 export function sceneHash(elements: readonly ExcalidrawElement[]): number {
   return hashElementsVersion(elements);
+}
+
+type RemoteElements = Parameters<typeof reconcileElements>[1];
+
+/**
+ * Combina la escena del editor con lo que llegó por sync usando la regla de Excalidraw
+ * (respeta el elemento que el usuario está editando y reordena por índice fraccionario).
+ */
+export function reconcileWithRemote(
+  local: readonly OrderedExcalidrawElement[],
+  remote: readonly ExcalidrawElement[],
+  appState: AppState,
+): OrderedExcalidrawElement[] {
+  return reconcileElements(local, remote as RemoteElements, appState);
 }
 
 export function nonDeletedElements(elements: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {

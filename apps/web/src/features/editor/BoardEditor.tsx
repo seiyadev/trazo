@@ -20,6 +20,7 @@ import { RenameBoardDialog } from "@/features/boards/RenameBoardDialog";
 import { EditorTopBar } from "@/features/editor/EditorTopBar";
 import { PenSettingsDialog } from "@/features/editor/PenSettingsDialog";
 import { useCanvasViewport } from "@/features/editor/use-canvas-viewport";
+import { useRemoteChanges } from "@/features/editor/use-remote-changes";
 import { usePenInput } from "@/features/editor/use-pen-input";
 import type { EditorData } from "@/features/editor/load-editor-data";
 import { useDeviceSettings } from "@/features/settings/use-device-settings";
@@ -27,7 +28,8 @@ import { EXCALIDRAW_LANG, getMessages, restoreDocumentLanguage, useLocale, useT 
 import { cn } from "@/lib/cn";
 import { APP_NAME, FREEDRAW_WARN_THRESHOLD } from "@/lib/constants";
 import { registerFlushBeforeClose } from "@/lib/db/close-guard";
-import { loadLibraryItems, saveLibraryItems, updateDeviceSettings } from "@/lib/db/meta";
+import { createBoardFromScene } from "@/lib/db/boards";
+import { loadLibraryItems, saveLibraryFromEditor, updateDeviceSettings } from "@/lib/db/meta";
 import type { Board } from "@/lib/db/types";
 import {
   Excalidraw,
@@ -48,15 +50,33 @@ import type {
   LibraryItems,
   OrderedExcalidrawElement,
 } from "@/lib/excalidraw/types";
+import { pickPersistedAppState, toFileRecords } from "@/lib/excalidraw/scene-utils";
 import { type PenFlags, reconcilePenFlags } from "@/lib/pen/pen-flags";
+import { collectFileIds } from "@/lib/search";
 import { useTheme } from "@/lib/theme";
 
-const LIBRARY_ADAPTER = {
-  load: async () => ({ libraryItems: await loadLibraryItems() }),
-  save: async ({ libraryItems }: { libraryItems: LibraryItems }) => {
-    await saveLibraryItems(libraryItems);
-  },
-};
+/**
+ * Biblioteca de un editor: recuerda qué cargó para que el guardado sea un merge a tres bandas
+ * (un editor con la biblioteca vieja no borra lo que llegó por sync).
+ */
+function createLibraryAdapter() {
+  let loaded = new Set<string>();
+  const remember = (items: LibraryItems) => {
+    loaded = new Set(items.map((item) => item.id));
+  };
+  return {
+    remember,
+    load: async () => {
+      const libraryItems = await loadLibraryItems();
+      remember(libraryItems);
+      return { libraryItems };
+    },
+    save: async ({ libraryItems }: { libraryItems: LibraryItems }) => {
+      await saveLibraryFromEditor(loaded, libraryItems);
+      remember(libraryItems);
+    },
+  };
+}
 
 const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
   canvasActions: {
@@ -74,6 +94,40 @@ function showFreedrawNotice(count: number) {
 }
 
 const SAVED_TOAST_MS = 1500;
+
+/**
+ * Otro dispositivo borró definitivamente este tablero: se borra aquí al cerrar el editor.
+ * Mientras tanto se puede guardar lo que se ve como un tablero nuevo.
+ */
+function showPurgedNotice(
+  board: Board,
+  apiRef: React.RefObject<ExcalidrawImperativeAPI | null>,
+  navigate: ReturnType<typeof useNavigate>,
+) {
+  const t = getMessages();
+  const saveCopy = async () => {
+    const api = apiRef.current;
+    if (!api) return;
+    const elements = api.getSceneElements();
+    const copy = await createBoardFromScene({
+      title: t.board.copyOf(board.title),
+      elements,
+      appState: pickPersistedAppState(api.getAppState()),
+      files: await toFileRecords(api.getFiles(), collectFileIds(elements)),
+      sceneHash: sceneHash(elements),
+    });
+    toast({ title: t.sync.copySaved, variant: "success" });
+    navigate(`/b/${copy.id}`);
+  };
+  toast({
+    title: t.sync.purgedTitle,
+    description: t.sync.purgedDetail,
+    variant: "warning",
+    duration: Infinity,
+    persistent: true,
+    action: { label: t.sync.saveCopy, onClick: () => void saveCopy(), altText: t.sync.saveCopy },
+  });
+}
 
 /**
  * Un error de guardado se avisa una vez con un toast persistente y "Reintentar"; al recuperarse se
@@ -151,7 +205,17 @@ export function BoardEditor({ board, data, readOnly, onTakeOver, setBeforeReleas
 
   useCanvasViewport(!renameOpen && !penSettingsOpen);
   usePenInput(api, penInputOptions, hoverOverlayRef);
-  useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY_ADAPTER });
+  const libraryAdapter = useMemo(() => createLibraryAdapter(), []);
+  useHandleLibrary({ excalidrawAPI: api, adapter: libraryAdapter });
+
+  const onLibraryChanged = useCallback(() => {
+    void loadLibraryItems().then((items) => {
+      libraryAdapter.remember(items);
+      void apiRef.current?.updateLibrary({ libraryItems: items, merge: false });
+    });
+  }, [libraryAdapter]);
+  const onPurged = useCallback(() => showPurgedNotice(board, apiRef, navigate), [board, navigate]);
+  useRemoteChanges(api, board.id, { onLibraryChanged, onPurged });
   const commands = useMemo(() => (api ? createEditorCommands(api) : null), [api]);
 
   // Ciclo de vida del autoguardado: un controlador por montaje, con flush cuando la pestaña se oculta,

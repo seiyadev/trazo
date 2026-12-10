@@ -1,3 +1,4 @@
+import { BOARD_FIELDS, FOLDER_FIELDS, mergeBoards, TAG_FIELDS } from "@trazo/shared";
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
 
 import { safeFileName } from "@/lib/blob";
@@ -6,17 +7,22 @@ import { AppError } from "@/lib/errors";
 import { getFileRecords } from "@/lib/db/files";
 import { loadLibraryItems, saveLibraryItems, setLastBackupAt } from "@/lib/db/meta";
 import { db } from "@/lib/db/schema";
-import type { Board, FileRecord, Folder, Tag } from "@/lib/db/types";
+import { mergeElementsIntoScene, sceneTables } from "@/lib/db/scenes";
+import type { Board, BoardClocks, FileRecord, Folder, FolderClocks, PersistedAppState, Tag, TagClocks } from "@/lib/db/types";
 import { parseExcalidrawFile, serializeExcalidrawFile } from "@/lib/backup/excalidraw-file";
 import { toBinaryFiles, toFileRecords, binaryFilesMap } from "@/lib/excalidraw/scene-utils";
 import type { LibraryItems } from "@/lib/excalidraw/types";
 import { buildSearchText, collectFileIds } from "@/lib/search";
+import { legacyClocks } from "@/lib/sync/legacy-clocks";
+import { enqueue, syncTables } from "@/lib/sync/local-writes";
+import { boardToSync, syncedBoardFields } from "@/lib/sync/records";
 
 export const BACKUP_FORMAT = "trazo-backup";
 const MANIFEST = "trazo.json";
 const LIBRARY = "library.excalidrawlib";
 
-type BoardEntry = Omit<Board, "searchText"> & { file: string; thumbnail?: string };
+/** Los relojes son opcionales: los respaldos anteriores al sync (0.3.0 y antes) no los tienen. */
+type BoardEntry = Omit<Board, "searchText" | "clocks"> & { clocks?: BoardClocks; file: string; thumbnail?: string };
 
 interface BackupManifest {
   format: typeof BACKUP_FORMAT;
@@ -24,8 +30,8 @@ interface BackupManifest {
   exportedAt: number;
   origin: string;
   boards: BoardEntry[];
-  folders: Folder[];
-  tags: Tag[];
+  folders: (Omit<Folder, "clocks"> & { clocks?: FolderClocks })[];
+  tags: (Omit<Tag, "clocks"> & { clocks?: TagClocks })[];
   library?: string;
 }
 
@@ -152,13 +158,27 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
     void _thumbnail;
     const board: Board = {
       ...meta,
+      // Respaldos anteriores al sync no traen relojes: valen lo que su fecha (pierden ante ediciones más nuevas).
+      clocks: meta.clocks ?? legacyClocks(BOARD_FIELDS, meta.updatedAt),
       thumbnailHash: thumbBytes ? meta.sceneHash : null,
       searchText: buildSearchText(entry.title, data.elements),
     };
 
-    await db.transaction("rw", [db.boards, db.scenes, db.files, db.thumbnails], async () => {
-      await db.boards.put(board);
-      await db.scenes.put({ boardId: board.id, elements: data.elements, appState: data.appState, viewport: null, fileIds });
+    await db.transaction("rw", [...sceneTables(), db.files, db.thumbnails], async () => {
+      if (existing) {
+        // Los elementos pasan por el merge: restaurar con sync activo no puede bajar versiones.
+        const scene = await db.scenes.get(board.id);
+        const merged = mergeBoards(boardToSync(existing, scene?.appState ?? {}), boardToSync(board, data.appState));
+        await db.boards.update(board.id, syncedBoardFields(merged));
+        await db.scenes.update(board.id, { appState: merged.appState as PersistedAppState });
+        await enqueue("board", board.id);
+        await mergeElementsIntoScene({ ...existing, ...syncedBoardFields(merged) }, data.elements);
+      } else {
+        await db.boards.put(board);
+        await db.scenes.put({ boardId: board.id, elements: data.elements, appState: data.appState, viewport: null, fileIds });
+        await enqueue("board", board.id);
+        if (data.elements.length) await enqueue("scene", board.id);
+      }
       const stored = await db.files.where("id").anyOf(fileIds).primaryKeys();
       await db.files.bulkPut(fileRecords.filter((file) => !stored.includes(file.id)));
       if (thumbBytes) {
@@ -178,13 +198,21 @@ export async function restoreBackup(blob: Blob): Promise<RestoreResult> {
     else result.added += 1;
   }
 
-  await db.transaction("rw", db.folders, db.tags, async () => {
+  await db.transaction("rw", [db.folders, db.tags, ...syncTables()], async () => {
     const [folderIds, tagIds] = await Promise.all([
       db.folders.toCollection().primaryKeys(),
       db.tags.toCollection().primaryKeys(),
     ]);
-    await db.folders.bulkAdd(manifest.folders.filter((folder) => !folderIds.includes(folder.id)));
-    await db.tags.bulkAdd(manifest.tags.filter((tag) => !tagIds.includes(tag.id)));
+    const folders = manifest.folders
+      .filter((folder) => !folderIds.includes(folder.id))
+      .map((folder) => ({ ...folder, clocks: folder.clocks ?? legacyClocks(FOLDER_FIELDS, folder.createdAt) }));
+    const tags = manifest.tags
+      .filter((tag) => !tagIds.includes(tag.id))
+      .map((tag) => ({ ...tag, clocks: tag.clocks ?? legacyClocks(TAG_FIELDS, tag.createdAt) }));
+    await db.folders.bulkAdd(folders);
+    await db.tags.bulkAdd(tags);
+    for (const folder of folders) await enqueue("folder", folder.id);
+    for (const tag of tags) await enqueue("tag", tag.id);
   });
 
   if (manifest.library && entries[manifest.library]) {

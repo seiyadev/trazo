@@ -6,10 +6,17 @@ import { AccountController } from "./account/account.controller.js";
 import type { Auth } from "./auth/auth.js";
 import { SessionGuard } from "./auth/session.guard.js";
 import type { Env } from "./config/env.js";
-import { APP_VERSION, AUTH, DATABASE, ENV } from "./config/tokens.js";
+import { APP_VERSION, AUTH, DATABASE, ENV, STORAGE } from "./config/tokens.js";
 import type { DatabaseHandle } from "./db/database.js";
 import { HealthController } from "./health/health.controller.js";
+import { FilesController } from "./files/files.controller.js";
+import { FilesService } from "./files/files.service.js";
 import { ApiExceptionFilter } from "./http/api-exception.filter.js";
+import { MemoryStorageController } from "./storage/memory-storage.controller.js";
+import type { ObjectStorage } from "./storage/storage.js";
+import { MaintenanceService } from "./sync/maintenance.service.js";
+import { SyncController } from "./sync/sync.controller.js";
+import { SyncService } from "./sync/sync.service.js";
 import { readAppVersion } from "./version.js";
 
 const HEALTH_PATH = "/api/health";
@@ -22,6 +29,7 @@ export interface AppDependencies {
   env: Env;
   database: DatabaseHandle;
   auth: Auth;
+  storage: ObjectStorage;
 }
 
 /** Cierra el pool de Postgres cuando Nest se apaga (SIGTERM o `app.close()` en pruebas). */
@@ -35,7 +43,7 @@ class DatabaseCloser implements OnApplicationShutdown {
 
 @Module({})
 export class AppModule {
-  static forRoot({ env, database, auth }: AppDependencies): DynamicModule {
+  static forRoot({ env, database, auth, storage }: AppDependencies): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -49,16 +57,20 @@ export class AppModule {
         }),
         ThrottlerModule.forRoot([{ ttl: MINUTE_MS, limit: env.RATE_LIMIT_PER_MINUTE }]),
       ],
-      controllers: [HealthController, AccountController],
+      controllers: [HealthController, AccountController, SyncController, FilesController, MemoryStorageController],
       providers: [
         { provide: ENV, useValue: env },
         { provide: DATABASE, useValue: database.db },
         { provide: DatabaseCloser, useValue: new DatabaseCloser(database) },
         { provide: AUTH, useValue: auth },
+        { provide: STORAGE, useValue: storage },
         { provide: APP_VERSION, useValue: readAppVersion() },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
         SessionGuard,
+        SyncService,
+        FilesService,
+        MaintenanceService,
       ],
       exports: [ENV, DATABASE, AUTH, SessionGuard],
     };
