@@ -390,6 +390,6 @@ All primitives come from the unified `radix-ui` package and are wrapped in `src/
 - **Focus:** always visible via `outline-accent-bright` with a 2px offset. After a board disappears from the grid (trash, move away) focus moves to its neighbor, never to `<body>`.
 - **Hit targets:** at least 44×44px on touch (`pointer-coarse` hit areas).
 - **Structure:** one `<main>` per page; the dashboard view name is the `<h1>`; sidebar sections are `<nav>` with headings.
-- **Automated checks:** axe-core runs in the e2e suite on the dashboard (dark and light) and on the pen settings.
+- **Automated checks:** axe-core runs in the e2e suite on the dashboard and the settings dialog (dark and light).
 - **Dialogs:** use Radix focus management (rename, folders, tags, settings, confirmations).
 - **Language:** `<html lang="es">`; all UI copy is Spanish.

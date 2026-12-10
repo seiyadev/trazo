@@ -186,6 +186,24 @@ test("dashboard has no accessibility violations (dark and light)", async ({ page
   }
 });
 
+test("settings dialog has no accessibility violations (dark and light)", async ({ page }) => {
+  await page.goto("/");
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((value) => {
+      localStorage.setItem("trazo:theme", value);
+    }, theme);
+    await page.reload();
+    await page.getByRole("button", { name: "Ajustes" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Ajustes" });
+    await expect(dialog.getByRole("switch", { name: "Mover el lienzo con un dedo" })).toBeChecked();
+    // Durante la animación de entrada el texto aún es semitransparente y axe mide un contraste falso.
+    await dialog.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((a) => a.finished)));
+
+    const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
+    expect(results.violations, `${theme}: ${results.violations.map((v) => v.id).join(", ")}`).toEqual([]);
+  }
+});
+
 test("editor menu: pen mode toggle and back to the boards", async ({ page }) => {
   const boardId = await createBoardFromDashboard(page);
   await drawRectangle(page);

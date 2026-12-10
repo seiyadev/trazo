@@ -170,7 +170,7 @@ function SettingsBody() {
         <p className="text-body-sm text-fg-muted">
           {APP_NAME} {APP_VERSION}. Funciona con{" "}
           <a
-            className="text-accent-bright underline underline-offset-2"
+            className="text-accent-strong underline underline-offset-2"
             href="https://github.com/excalidraw/excalidraw"
             target="_blank"
             rel="noreferrer"
