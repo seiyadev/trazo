@@ -15,7 +15,8 @@ permissions:
 jobs:
   checks:
     name: Typecheck, lint, tests, e2e
-    runs-on: ubuntu-latest
+    # Fijo y no ubuntu-latest: este pasó a 26.04 y `playwright install-deps` aún no la soporta.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -29,14 +30,17 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
 
-      # Los navegadores de Playwright pesan; se cachean por versión de @playwright/test.
+      # Los navegadores de Playwright pesan; se cachean por versión de @playwright/test y por
+      # imagen del runner (cada Ubuntu baja sus propias compilaciones).
       - id: playwright
-        run: echo "version=$(pnpm --filter @trazo/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(pnpm --filter @trazo/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}
       - if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --filter @trazo/web exec playwright install --with-deps chromium webkit
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
@@ -51,7 +55,8 @@ jobs:
 
   stack:
     name: Compose stack smoke
-    runs-on: ubuntu-latest
+    # Fijo y no ubuntu-latest: este pasó a 26.04 y `playwright install-deps` aún no la soporta.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
